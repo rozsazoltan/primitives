@@ -39,12 +39,14 @@ other directory. See [NOTICE.md](NOTICE.md).
 
 | Package | Covers |
 | --- | --- |
-| `skills/hindsight-knowledge-bank` | Read and write Hindsight knowledge banks: list banks, ingest or replace documents, search, verify and remove them |
+| `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
+| `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
 
-Install the skill with APM:
+Install either skill with APM:
 
 ```bash
-apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank --target opencode
+apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
+apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
 ```
 
 ## Installation
