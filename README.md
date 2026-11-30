@@ -35,6 +35,20 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 `.github/workflows/sync-marketing-skills.yml` refreshes them daily and touches no
 other directory. See [NOTICE.md](NOTICE.md).
 
+## Skills
+
+| Package | Covers |
+| --- | --- |
+| `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
+| `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
+
+Install either skill with APM:
+
+```bash
+apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
+apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
+```
+
 ## Installation
 
 Install a package directly with APM:
