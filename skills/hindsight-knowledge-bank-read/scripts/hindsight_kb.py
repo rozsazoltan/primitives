@@ -5,7 +5,6 @@ Knowledge banks are the static-document side of Hindsight. They are separate
 from the automatic memory banks written by the coding-agent plugin.
 
 This CLI only reads: it lists banks, inspects documents and searches passages.
-It cannot create, update or delete anything.
 
 Examples:
   python scripts/hindsight_kb.py list
