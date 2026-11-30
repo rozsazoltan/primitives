@@ -37,7 +37,7 @@ python scripts/hindsight_kb.py list
 python scripts/hindsight_kb.py list
 ```
 
-The list is the current source of truth for bank names. Bank ids are lowercase, stable and independent of project paths.
+The list is the current source of truth for bank names. Use lowercase, stable bank ids. They are independent of project paths.
 
 ### Inspect one bank
 
