@@ -40,7 +40,7 @@ python scripts/hindsight_kb.py ingest <bank> <file> --document-id <stable-id> --
 python scripts/hindsight_kb.py ingest <bank> <file> --document-id <stable-id> --async
 ```
 
-Re-ingesting the same `--document-id` replaces that document. Use stable kebab-case ids. The default filename stem is convenient for one-off drafts, but an explicit id keeps replacements predictable.
+Re-ingesting the same `--document-id` replaces that document. Use stable kebab-case ids. The default filename stem is convenient for one-off drafts, but an explicit id keeps replacements predictable. When `--async` is used, poll `docs` at most five times. If the document is still not `ready`, stop and report the document id and status.
 
 ### Search for verification
 
@@ -69,6 +69,12 @@ Delete a document only on an explicit user request. The `--yes` flag is required
 7. Report the bank id, document id, status and passage count.
 
 Completion criterion: `docs` shows `ready` and a representative search returns the document.
+
+## Retry limit
+
+- Poll an async ingest at most five times. Then stop and report the document id and status.
+- Do not re-ingest identical content in a loop. The server returns `unchanged_document_ids` when content is identical; treat that as success.
+- If the verification search misses, try at most two alternate queries, then stop and report the document id and what was searched.
 
 ## Rules
 
