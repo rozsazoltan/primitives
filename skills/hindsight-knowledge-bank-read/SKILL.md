@@ -53,6 +53,16 @@ python scripts/hindsight_kb.py search <bank> "query" --tag policy --limit 10 --f
 
 Search returns the matching document id, filename, tags and a snippet. Add `--full` to print the complete hit text. Use `--tag` to narrow by tag and `--budget` or `--max-tokens` to change retrieval depth.
 
+## How search works
+
+- The query is embedded for meaning and keyword terms are weighted, then results may be reranked when the server has a reranker. This is hybrid retrieval, not Google keyword search.
+- Exact names, identifiers and distinctive terms improve precision. Natural-language questions also work because meaning is ranked.
+- The CLI exposes text search only. The API also accepts image and video queries; use the API for those.
+- There is no Google query syntax. Treat quotes, `site:`, `AND` and `OR` as plain text; use `--tag` for document filtering.
+- `--budget low|mid|high` controls how many candidates are ranked before the token limit. `--max-tokens` controls how much passage text comes back. `--limit` caps the number of hits printed.
+- Hits are passages, not generated answers. Compose the answer from the returned passages and cite the bank and document id.
+- A miss is a retrieval miss. Retry with alternate terms, a narrower query, or another bank before concluding the knowledge is absent.
+
 ## Workflow
 
 1. Identify the bank id. Use the exact id from `list` or from the user.
