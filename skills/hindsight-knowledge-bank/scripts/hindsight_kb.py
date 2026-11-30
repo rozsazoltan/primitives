@@ -6,10 +6,10 @@ from the automatic memory banks written by the coding-agent plugin.
 
 Examples:
   python scripts/hindsight_kb.py list
-  python scripts/hindsight_kb.py create dev-php
-  python scripts/hindsight_kb.py ingest dev-rust docs/rust-policy.md --tag rust
-  python scripts/hindsight_kb.py search dev-ai "APM skill install"
-  python scripts/hindsight_kb.py docs dev-js
+  python scripts/hindsight_kb.py create project-notes
+  python scripts/hindsight_kb.py ingest project-notes docs/policy.md --tag policy
+  python scripts/hindsight_kb.py search project-notes "deployment policy"
+  python scripts/hindsight_kb.py docs project-notes
 
 The API base defaults to http://127.0.0.1:8890 and can be overridden with
 --api-url or HINDSIGHT_API_URL. HINDSIGHT_API_TOKEN is sent as a bearer token
