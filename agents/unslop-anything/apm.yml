@@ -1,0 +1,4 @@
+name: unslop-anything
+version: 1.0.0
+description: Design audit subagent that finds AI-looking UI and user friction, then fixes it.
+author: rozsazoltan

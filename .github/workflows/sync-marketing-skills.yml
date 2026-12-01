@@ -1,9 +1,7 @@
 name: Sync marketing skills
 
 on:
-  schedule:
-    - cron: "17 4 * * *"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write
@@ -27,7 +25,7 @@ jobs:
       - name: Commit changed packages
         run: |
           paths="agents/marketing-seo agents/marketing-content agents/marketing-ecommerce agents/marketing-social-media"
-          if git diff --quiet -- $paths; then
+          if [ -z "$(git status --porcelain -- $paths)" ]; then
             echo "No upstream changes."
             exit 0
           fi
