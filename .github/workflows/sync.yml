@@ -1,0 +1,29 @@
+name: Sync upstream primitives
+
+# One entry point: every sync workflow runs from here, one after another, so the
+# daily job never races itself on `git push`. Add a new sync by calling its
+# reusable workflow in another job below.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: true
+
+jobs:
+  marketing-skills:
+    uses: ./.github/workflows/sync-marketing-skills.yml
+    permissions:
+      contents: write
+
+  unslop-anything:
+    needs: marketing-skills
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/sync-unslop-anything.yml
+    permissions:
+      contents: write

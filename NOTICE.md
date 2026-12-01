@@ -17,3 +17,18 @@ repository stays under AGPL-3.0-or-later as described in `LICENSE`.
 
 Changes made by generation are limited to the directory layout, the frontmatter
 of each `SKILL.md` and its reference index.
+
+## erkamyaman/unslop-anything
+
+`skills/unslop-anything/` and `agents/unslop-anything/` are generated from
+[erkamyaman/unslop-anything](https://github.com/erkamyaman/unslop-anything) by
+`scripts/build-unslop-anything.mjs`. The skill folder is copied verbatim; the
+agent package adds `apm.yml` and one `.apm/agents/unslop-anything.agent.md` whose
+frontmatter and opening lines are derived from the upstream
+`skills/unslop-anything/agents/openai.yaml`, with the upstream commit in a
+comment on its second line.
+
+Upstream is MIT licensed, Copyright (c) 2026 Erkam Yaman. The upstream `LICENSE`
+text applies to these derived files; attribution is kept in every generated
+file. The rest of this repository stays under AGPL-3.0-or-later as described in
+`LICENSE`.
