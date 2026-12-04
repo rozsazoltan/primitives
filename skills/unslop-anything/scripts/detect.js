@@ -67,7 +67,8 @@ const SKIP_DIRS = new Set([
   "www", ".unslop-anything", ".unslopovich", "Carthage", ".build", "generated", "__generated__",
 ]);
 
-const TEST_FILE = /(^|[./_-])(test|tests|spec|stories|story|preview|previews|fixture|fixtures|mock|mocks)\.[a-z]+$|_test\.dart$|PreviewParameterProvider\.kt$/i;
+// A bare name such as Story.tsx or Mock.ts is a real component, so a separator is required (issue #453).
+const TEST_FILE = /[./_-](test|tests|spec|stories|story|preview|previews|fixture|fixtures|mock|mocks)\.[a-z]+$|_test\.dart$|PreviewParameterProvider\.kt$/i;
 const TEST_FILE_NATIVE = /(?:Tests?|Previews)\.(?:swift|kt)$/;
 const TEST_DIR = /^(?:__tests__|__mocks__|__fixtures__|test|tests|testing|fixtures|mocks|androidTest|testDebug|UITests|e2e)$/;
 
@@ -994,6 +995,91 @@ function stylesheets(code, stack) {
   }));
 }
 
+// The element a focus selector styles: `.btn:focus`, `.btn:hover:focus` and
+// `.btn:focus-visible::after` all style `.btn`. With `keepStates` the other
+// states stay, since `.btn:hover:focus-visible` only styles a hovered `.btn`.
+// Spacing around combinators does not count, and a compound that starts with
+// a pseudo-class gets its implied `*`: `.nav :focus` styles `.nav *`.
+function focusTarget(selector, keepStates = false) {
+  return selector
+    .trim()
+    .replace(/\s*([>+~])\s*/g, "$1")
+    .replace(/\s+/g, " ")
+    .replace(/(^|[ >+~])(?=:)/g, "$1*")
+    .replace(keepStates ? /:not\([^()]*\)|::[\w-]+|:focus-visible(?![\w-])/g : /:not\([^()]*\)|::?[\w-]+(?![\w(-])/g, "")
+    .replace(/:(?:is|where)\(\s*\)/g, "");
+}
+
+// Whether a stylesheet nests style rules (SCSS, Less, CSS nesting). Rules
+// inside @media, @supports and other at-rules do not count.
+function nestsRules(css) {
+  const open = [];
+  let inRule = 0;
+  let from = 0;
+  for (const m of matches(/[{};]/, css)) {
+    if (m[0] === "{") {
+      if (inRule > 0) return true;
+      const isRule = !css.slice(from, m.index).trim().startsWith("@");
+      open.push(isRule);
+      if (isRule) inRule++;
+    } else if (m[0] === "}" && open.pop()) {
+      inRule--;
+    }
+    from = m.index + 1;
+  }
+  return false;
+}
+
+// The innermost rules of a stylesheet, each with the @media and @container
+// conditions around it. `@media screen` is no condition for a focus ring.
+function styleRules(css) {
+  const rules = [];
+  const open = [];
+  let from = 0;
+  for (const m of matches(/[{};]/, css)) {
+    if (m[0] === "{") {
+      if (open.length) open[open.length - 1].leaf = false;
+      open.push({ prelude: css.slice(from, m.index).trim(), start: m.index + 1, leaf: true });
+    } else if (m[0] === "}") {
+      const rule = open.pop();
+      if (rule && rule.leaf) {
+        const conditions = open
+          .map((block) => block.prelude.replace(/\s+/g, " "))
+          // A container name and the text of a style query are case-sensitive.
+          .map((prelude) => prelude.replace(/((?<=^@container )(?!not )[\w-]+(?= |$)|(?<=\bstyle)\([^()]*\))|[A-Z]+/gi, (text, keep) => keep || text.toLowerCase()))
+          .filter((prelude) => /^@(?:media|container)\b/.test(prelude) && !/^@media (?:only )?(?:screen|all)$/.test(prelude));
+        rules.push({ prelude: rule.prelude, start: rule.start, end: m.index, conditions });
+      }
+    }
+    from = m.index + 1;
+  }
+  return rules;
+}
+
+// Whether a focus rule draws something in place of the outline: a ring, a
+// border color, or a mixin or utility for one. A mixin defined in the same
+// file is judged by its body, one from another file by its name.
+function drawsFocusIndicator(body, mixins) {
+  const draws = (css) => /\bbox-shadow\s*:\s*(?!none\b)(?![^;]*\btransparent\b)[^;\s]|\bborder-color\s*:\s*(?!transparent\b)[^;\s]/i.test(css);
+  const names = (name) =>
+    /focus|outline|shadow|border|(?<![a-z])ring(?![a-z])/i.test(name) && !/none|reset|remove|transparent|(?<![a-z])no(?![a-z])|-0$/i.test(name);
+  if (draws(body)) return true;
+  for (const m of matches(/@(include|extend|apply)\s+([^;{}]+)|(?:^|;)\s*([.#][\w-]+)\s*\(/i, body)) {
+    if (m[1] && m[1].toLowerCase() === "apply") {
+      if (m[2].split(/\s+/).some(names)) return true;
+      continue;
+    }
+    const name = (m[3] || m[2].replace(/\s*\([\s\S]*$/, "")).trim();
+    const local = mixins.get(name);
+    if (local === undefined) {
+      if (names(name)) return true;
+    } else if (draws(local) || /\boutline\s*:[^;]*\b(?:solid|dashed|dotted|double|auto)\b|@include\b/i.test(local)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function splitCssValue(value, separator) {
   const parts = [];
   let start = 0;
@@ -1133,6 +1219,25 @@ function ownerTag(code, index) {
     budget -= (end === -1 ? win.length : end) - open;
   }
   return null;
+}
+
+// A function that says whether an index sits inside a table header element: the nearest <thead>
+// or <TableHeader> tag before it is an opening one. A generic cell component (TableCell) is a
+// column header only in this context (#500). The tags are listed once, then looked up by binary
+// search, so a file full of cells stays linear.
+function tableHeaderLookup(code) {
+  let marks = null;
+  return (index) => {
+    if (!marks) marks = [...code.matchAll(/<(\/?)(?:thead|TableHeader)(?![\w.:-])/g)].map((m) => [m.index, !m[1]]);
+    let lo = 0;
+    let hi = marks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (marks[mid][0] < index) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 && marks[lo - 1][1];
+  };
 }
 
 function decorativeAnimationName(value) {
@@ -1839,7 +1944,9 @@ const rules = [
     find({ code, stack, file }) {
       const re = stack === "xml"
         ? /#(?:[fF]{2})?(?:6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC])\b/
-        : /seedColor:\s*Colors\.deepPurple|0x[fF]{2}(?:6650[aA]4|[dD]0[bB][cC][fF][fF]|6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC])\b|#(?:6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC]|0[aA]7[eE][aA]4|646[cC][fF]{2}|535[bB][fF]2)\b|<HelloWave\b|<ParallaxScrollView\b|Get started by editing|To get started, edit the|src\s*=\s*["']\/(?:next|vercel)\.svg["']|App-logo-spin|Edit\s*<code>\s*src\/App\.js\s*<\/code>\s*and save to reload/;
+        : /seedColor:\s*Colors\.deepPurple|0x[fF]{2}(?:6650[aA]4|[dD]0[bB][cC][fF][fF]|6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC])\b|#(?:6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC]|0[aA]7[eE][aA]4|646[cC][fF]{2}|535[bB][fF]2)\b|<HelloWave\b|<ParallaxScrollView\b|<(?:NuxtWelcome|nuxt-welcome)(?![\w-])|--color-theme-1\s*:\s*#[fF]{2}3[eE]00\b|Get started by editing|To get started, edit the|src\s*=\s*["']\/(?:next|vercel)\.svg["']|App-logo-spin|Edit\s*<code>\s*src\/App\.js\s*<\/code>\s*and save to reload/;
+      // <NuxtWelcome> is Nuxt's starter screen and --color-theme-1: #ff3e00 is
+      // SvelteKit's demo theme (#397); #ff3e00 alone is Svelte's brand orange.
       // #646cff / #535bf2 are create-vite's starter link and hover colors,
       // #61dafb is Create React App's (App.css), fine in a React logo file.
       // One finding per file, like drawer-nav: the default tint and the
@@ -1865,7 +1972,9 @@ const rules = [
       const add = (name, index) => {
         const family = name.trim().replace(/^(["'])(.*)\1$/, "$2").trim().toLowerCase();
         if (!family || /^var\(|^(?:-apple-system|blinkmacsystemfont|system-ui|ui-[a-z-]+|serif|sans-serif|monospace|cursive|fantasy|math|emoji|inherit|initial|unset|revert|revert-layer)$/.test(family)) return;
-        if (family === "inter" || family === "inter var") inter.push(index);
+        // Inter var, Inter Variable (@fontsource-variable/inter) and
+        // InterVariable (Inter 4) name the same variable font (#575).
+        if (/^inter(?: var| ?variable)?$/.test(family)) inter.push(index);
         else others.add(family);
       };
       for (const m of matches(/\bimport\s*\{([^}]*)\}\s*from\s*["']next\/font\/google["']/, code)) {
@@ -2305,7 +2414,7 @@ const rules = [
     family: "performance",
     severity: "noticeable",
     stacks: ["js", "swift", "kotlin", "dart"],
-    message: "A list built by mapping items inside a plain scroll container. Every row renders up front.",
+    message: "A list built by mapping items inside a plain scroll container. Every row renders up front, which matters once the list can grow past a screen or two.",
     fix: "Use the virtualized list: FlatList or FlashList, List or LazyVStack, LazyColumn, ListView.builder. Then profile scrolling on a real device.",
     find({ code, stack }) {
       const hits = [];
@@ -2385,14 +2494,16 @@ const rules = [
         if (macOnlySwift(code)) return [];
         const hits = [...matches(/\.system\(\s*size:|\.custom\(\s*"[^"]*"\s*,\s*(?:size:\s*[\d.]+\s*\)|fixedSize:)/, code)].map((m) => m.index);
         if (!/UIFontMetrics|adjustsFontForContentSizeCategory/.test(code)) {
-          for (const m of matches(/UIFont\.(?:systemFont|boldSystemFont)\(\s*ofSize:|UIFont\(\s*name:/, code)) hits.push(m.index);
+          // Issue #459: italic and monospaced system fonts take a fixed size too.
+          for (const m of matches(/UIFont\.(?:systemFont|boldSystemFont|italicSystemFont|monospacedSystemFont|monospacedDigitSystemFont)\(\s*ofSize:|UIFont\(\s*name:/, code)) hits.push(m.index);
         }
         return hits;
       }
       const re = {
         js: /allowFontScaling\s*[=:]\s*\{?\s*false|maxFontSizeMultiplier\s*[=:]\s*\{?\s*1(?:\.0+)?(?![\d.])/,
         dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|MediaQuery\.withNoTextScaling\s*\(|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
-        xml: /android:textSize="\d+(?:\.\d+)?(?:dp|px|dip)"/,
+        // Issue #460: styles set the same size through <item name="android:textSize">12dp</item>.
+        xml: /android:textSize(?:=["']|["'][^<>]{0,200}>\s*)\d+(?:\.\d+)?(?:dp|px|dip)\s*["'<]/,
       }[stack];
       const hits = [...matches(re, code)].map((m) => m.index);
       if (stack === "dart") {
@@ -2414,8 +2525,9 @@ const rules = [
     fix: "Keep edge-swipe back on iOS and predictive back on Android. Guard only real data loss (PopScope, OnBackPressedCallback, usePreventRemove) and say why.",
     find({ code, stack }) {
       const re = {
+        // Issue #461: the receiver can be force-unwrapped (!.) as well as optional-chained (?.).
         // Issue #517: UIKit also hides the Back button through navigationItem.
-        swift: /interactivePopGestureRecognizer\??\.isEnabled\s*=\s*false|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
+        swift: /interactivePopGestureRecognizer[?!]?\.isEnabled\s*=\s*false\b|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
         js: /gestureEnabled\s*[:=]\s*\{?\s*false|fullScreenGestureEnabled\s*[:=]\s*\{?\s*false/,
         kotlin: /override\s+fun\s+onBackPressed\s*\(/,
         dart: /\bWillPopScope\s*\(/,
@@ -2477,7 +2589,8 @@ const rules = [
     find({ code }) {
       if (/hover:\s*hover/.test(code)) return [];
       // Issue #515: also Vue @mouseenter, Svelte on:mouseenter / onmouseenter, Angular (mouseenter).
-      const found = [...matches(/\bonHoverIn\b|\bon[Mm]ouse(?:[Ee]nter|[Oo]ver)\b|[@:]mouse(?:enter|over)\b|\(mouse(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
+      // Issue #562: and their Pointer Events twins, onPointerEnter, @pointerenter, (pointerover) and so on.
+      const found = [...matches(/\bonHoverIn\b|\bon(?:[Mm]ouse|[Pp]ointer)(?:[Ee]nter|[Oo]ver)\b|[@:](?:mouse|pointer)(?:enter|over)\b|\((?:mouse|pointer)(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
       const hidden = /(?:^|\s)(?:opacity-0|hidden|invisible)(?=\s|$)/;
       const revealed = /(?:^|\s)(?:(?:group|peer)-)?hover(?:\/[\w-]+)?:(?:opacity-100|block|flex|visible)(?=\s|$)/;
       for (const m of matches(/\b(?:className|class)\s*=\s*(?:"([^"]*)"|'([^']*)')/, code)) {
@@ -2538,8 +2651,23 @@ const rules = [
     fix: "Use sentence case in the body face, one step smaller, without letter spacing. Or delete the label and let the heading carry the section.",
     find({ code, stack }) {
       const hits = [];
+      const insideTableHeader = tableHeaderLookup(code);
       for (const m of matches(/["'`][^"'`\n]*\buppercase\b[^"'`\n]*["'`]/, code)) {
-        if (/\btracking-(?:wide|wider|widest|\[(?:\d|\.\d))/.test(m[0])) hits.push(m.index);
+        if (/\btracking-(?:wide|wider|widest|\[(?:\d|\.\d))/.test(m[0])) {
+          // Small tracked capitals are the standard style for table column
+          // headers, not a section eyebrow (#500). The opening tag that owns
+          // the class string: ownerTag reads the tag with walkTag, so a
+          // comparison inside a className expression (n < 1 ? ...) is not
+          // mistaken for the tag start, while a paragraph class and a string
+          // after </th> still report.
+          const owner = ownerTag(code, m.index);
+          const name = owner ? /^<([A-Za-z][\w:.-]*)/.exec(owner)?.[1] : null;
+          if (name && /^(?:th|TableHead)$/.test(name)) continue;
+          // A TableCell is a column header only inside a header context
+          // (<thead> or <TableHeader>); anywhere else it stays reportable.
+          if (name === "TableCell" && insideTableHeader(m.index)) continue;
+          hits.push(m.index);
+        }
       }
       if (stack === "js") {
         for (const m of matches(/textTransform:\s*["']uppercase["']/, code)) {
@@ -2553,6 +2681,81 @@ const rules = [
           const open = code.lastIndexOf("{", m.index);
           const close = code.indexOf("}", m.index);
           const block = code.slice(open, close === -1 ? undefined : close);
+          // A rule targeting a table header cell is not a section eyebrow (#500).
+          // The selector is only the current rule's prelude: in a web file the
+          // first rule of a <style> block would otherwise inherit the preceding
+          // HTML (a <thead> table above the style block) as its selector.
+          const prevClose = code.lastIndexOf("}", open - 1);
+          let selStart = prevClose + 1;
+          const lastStyle = [...code.slice(selStart, open).matchAll(/<style\b[^>]*>/gi)].pop();
+          if (lastStyle) selStart += lastStyle.index + lastStyle[0].length;
+          const selector = code.slice(selStart, open);
+          // A selector-list member targets a table header only when it has a
+          // th or thead *type* selector: a bare identifier at a compound
+          // selector start, not a fragment of a class (.thead-label), an id
+          // (#thead) or an attribute value. The rule is skipped only when
+          // every member qualifies, so a mixed list such as ".eyebrow, th"
+          // keeps its eyebrow finding whatever the member order.
+          // A negated thead is not a header restriction: :not(thead) matches
+          // elements outside a thead, so it must not suppress findings. Only a
+          // positive thead restriction (bare thead, thead th, :is(thead)) excludes.
+          // A relational :has(thead) is not a restriction either: it describes
+          // a descendant of the selected element, not the element or an ancestor.
+          const stripNotArgs = (s) => {
+            let out = "";
+            let i = 0;
+            const lower = s.toLowerCase();
+            while (i < s.length) {
+              const notAt = lower.indexOf(":not(", i);
+              const hasAt = lower.indexOf(":has(", i);
+              const at = notAt === -1 ? hasAt : hasAt === -1 ? notAt : Math.min(notAt, hasAt);
+              if (at === -1) {
+                out += s.slice(i);
+                break;
+              }
+              out += s.slice(i, at) + (lower.startsWith(":not(", at) ? ":not()" : ":has()");
+              let depth = 1;
+              let quote = "";
+              let j = at + 5;
+              while (j < s.length && depth > 0) {
+                const c = s[j];
+                if (quote) {
+                  if (c === quote) quote = "";
+                } else if (c === '"' || c === "'") quote = c;
+                else if (c === "(") depth++;
+                else if (c === ")") depth--;
+                j++;
+              }
+              i = j;
+            }
+            return out;
+          };
+          const hasTheadType = (s) => /(?:^|[\s>+~,(])thead(?![\w-])/.test(stripNotArgs(s));
+          const lastSegmentIsTh = (s) => {
+            // Split on combinators only at the top level: inside :nth-child(2n + 1)
+            // the "+" is arithmetic, not a combinator, so th:nth-child(2n + 1) stays
+            // a single compound selector while th .eyebrow still resolves to .eyebrow.
+            let depth = 0;
+            let quote = "";
+            let start = 0;
+            let last = "";
+            for (let i = 0; i <= s.length; i++) {
+              const c = s[i] ?? "";
+              if (i === s.length || (depth === 0 && !quote && /[\s>+~]/.test(c))) {
+                const seg = s.slice(start, i).trim();
+                if (seg) last = seg;
+                start = i + 1;
+              } else if (quote) {
+                if (c === quote) quote = "";
+              } else if (c === '"' || c === "'") quote = c;
+              else if (c === "(" || c === "[") depth++;
+              else if ((c === ")" || c === "]") && depth > 0) depth--;
+            }
+            return /^th(?![\w-])/.test(last);
+          };
+          const isHeaderMember = (member) => hasTheadType(member) || lastSegmentIsTh(member);
+          const members = splitCssValue(selector, ",").filter(Boolean);
+          if (members.length > 0 && members.every(isHeaderMember)) continue;
           if (/letter-spacing:\s*(?:(?:0?\.(?:0[5-9]|[1-9])\d*|[1-9][\d.]*)r?em|[1-9][\d.]*px)/.test(block)) hits.push(m.index);
         }
       }
@@ -2945,7 +3148,21 @@ const rules = [
       // A star may carry an emoji variation selector (U+FE0F), so a run of
       // five "⭐️" counts as five stars. The numeric forms take an integer
       // numerator and any number of decimal digits.
-      const re = /\b(?:trusted|loved|used) by (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s*(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses)|\bjoin (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s+(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|others|creators)|\b\d+x (?:faster|better|more productive|cheaper)\b|\brated\s+\d+(?:\.\d+)?\s*\/\s*5\b|\b\d\.\d+\s+out of 5\b|\b[1-5]\s+out of 5 stars\b|(?<![★⭐]\uFE0F?)(?:[★⭐]\uFE0F?){4,5}(?![★⭐])/i;
+      // Social proof without a number is just as unverifiable (#402): "Trusted
+      // by the world's best teams", "Join thousands of happy customers", "Used
+      // by teams at Google, Meta and Stripe", "Loved by developers everywhere".
+      // "teams at" only counts when an organization name follows, so "Used
+      // by teams at the start of each sprint" and "Used by teams at the same
+      // time" stay quiet (checked after the match, since the pattern is
+      // case-insensitive). A lowercase name still counts ("at npm"), and the
+      // name may wrap onto the next line ("teams\nat Google"). A phrase with
+      // no audience word after it, like "Used by the build step" or "Trusted
+      // by default", still stays quiet, and the
+      // join branch needs thousands, millions or hundreds, so "Join the
+      // waitlist" and "Join our Discord" stay quiet. "world's" accepts a plain,
+      // curly or backslash-escaped apostrophe, and every audience word needs a
+      // word boundary after it, so "userspace" stays quiet.
+      const re = /\b(?:trusted|loved|used) by (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s*(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|engineers|startups|founders|organi[sz]ations|brands|designers|makers|members|students|marketers)\b|\bjoin (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s+(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|others|creators|engineers|startups|founders|organi[sz]ations|brands|designers|makers|members|students|marketers)\b|\b(?:trusted|loved|used) by (?:the world(?:\\?['\u2019])s (?:best|leading|top)\s+(?:teams|companies|developers|users|customers|people|businesses|creators)\b|(?:thousands|millions) of (?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|creators)\b|teams\s+at\b|developers everywhere\b)|\bjoin (?:thousands|millions|hundreds) of (?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|creators)\b|\b\d+\s?[x×] (?:faster|better|more productive|cheaper)\b|\brated\s+\d+(?:\.\d+)?\s*\/\s*5\b|\b\d\.\d+\s+out of 5\b|\b[1-5]\s+out of 5 stars\b|(?<![★⭐]\uFE0F?)(?:[★⭐]\uFE0F?){4,5}(?![★⭐])/i;
       const hits = [];
       for (const m of matches(re, code)) {
         // Only the star branch has carve-outs; the numeric claims always count.
@@ -2957,6 +3174,20 @@ const rules = [
           // A star string sliced or indexed by the rating renders a
           // data-driven rating; it is not itself a claim.
           if (isStarTemplate(code, m)) continue;
+        }
+        // "Used by teams at ..." only counts with an organization name after
+        // it; "at the start of each sprint" and "at the same time" are
+        // ordinary usage, not a claim. The pattern is case-insensitive, so
+        // this check runs on the source. A lowercase name still counts
+        // ("at npm"), so the check is a stopword list, not a capital
+        // letter: only words that can never be an organization name are
+        // out. The name may wrap onto the next line ("teams\nat Google").
+        if (/teams\s+at$/i.test(m[0])) {
+          const after = code.slice(m.index + m[0].length);
+          const next = /^\s*([A-Za-z][\w-]*(?:\.[\w-]+)*)/.exec(after);
+          const stopwords =
+            /^(?:the|a|an|each|every|all|any|some|no|this|that|these|those|same|such|other|another|its|it|our|their|his|her|my|your|one|first|last|next|new|own|more|most|less|least|few|many|much|several|both|either|neither|what|which|who|whom|whose|when|where|why|how|and|or|but|if|then|than|so|as|at|by|for|from|in|into|of|on|to|with|without)$/i;
+          if (!next || stopwords.test(next[1])) continue;
         }
         hits.push(m.index);
       }
@@ -3051,17 +3282,84 @@ const rules = [
         if (/\b(?:focus|focus-visible|focus-within|group-focus-visible|peer-focus-visible):|data-\[(?:highlighted|selected|focus|focused)|aria-selected:|data-\[state=/.test(withoutRemovals)) continue;
         hits.push(m.index);
       }
-      if (!/focus-visible/.test(code)) {
-        // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
-        // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
-        // in any unit, with no dot, digit or letter after it (#359).
-        for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) hits.push(m.index);
-        // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
-        // in a JS style object (#250) remove the focus outline just the same.
-        for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) hits.push(m.index);
-        // Setting the width to zero (`outline-width: 0` in CSS, `outlineWidth: 0`
-        // in a JS style object, #263) hides the focus ring just the same.
-        for (const m of matches(/(?:outline-width|outlineWidth)\s*:\s*["']?0(?:px)?(?![.\d])\b["']?/, code)) hits.push(m.index);
+      const removals = [];
+      // `0\b` alone also matches the 0 of a decimal width (`outline: 0.125rem solid`,
+      // a visible ring), so the width must be zero to its end (`0`, `0px`, `0.0rem`, `.0em`),
+      // in any unit, with no dot, digit or letter after it (#359).
+      for (const m of matches(/outline:\s*(?:["']?none["']?|(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.]))/i, code)) removals.push(m.index);
+      // The longhand: `outline-style: none` in CSS and `outlineStyle: "none"`
+      // in a JS style object (#250) remove the focus outline just the same.
+      for (const m of matches(/outline-style\s*:\s*["']?none\b["']?|outlineStyle\s*:\s*["']?none\b["']?/, code)) removals.push(m.index);
+      // Setting the width to zero (`outline-width: 0` in CSS, `outlineWidth: 0`
+      // in a JS style object, #263) hides the focus ring just the same.
+      for (const m of matches(/(?:outline-width|outlineWidth)\s*:\s*["']?0(?:px)?(?![.\d])\b["']?/, code)) removals.push(m.index);
+      // A removal in a stylesheet rule is judged by that rule, not by the
+      // file (#496): a focus rule may draw its own ring, and a :focus-visible
+      // rule only covers the element it styles. A removal anywhere else
+      // (a JS style object, a styled template) keeps the file-wide check.
+      // So does a file that nests rules (SCSS, Less, CSS nesting), where a
+      // rule's own selector does not say which element it styles.
+      const sheets = stylesheets(code, stack);
+      const cssRules = [];
+      if (!sheets.some((sheet) => nestsRules(sheet.text))) {
+        for (const sheet of sheets) {
+          for (const r of styleRules(sheet.text)) {
+            cssRules.push({ ...r, parts: splitCssValue(r.prelude, ","), body: sheet.text.slice(r.start, r.end), start: sheet.offset + r.start, end: sheet.offset + r.end });
+          }
+        }
+      }
+      const mixins = new Map();
+      for (const r of cssRules) {
+        const name = r.prelude.replace(/^@mixin\s+/, "").replace(/\s*\([\s\S]*$/, "").trim();
+        if (!mixins.has(name)) mixins.set(name, r.body);
+      }
+      // Each element a :focus-visible rule covers, with the conditions it needs.
+      const visibleFor = new Map();
+      for (const r of cssRules) {
+        for (const s of r.parts) {
+          if (!/(?<!:not\():focus-visible/.test(s)) continue;
+          // `:focus-visible`, `*:focus-visible`, `body :focus-visible` and
+          // `:where(:focus-visible)` style every element, `.nav :focus-visible`
+          // only the elements inside `.nav`, `body:focus-visible` only the body.
+          const target = focusTarget(s, true);
+          const key = /^(?:(?:html|body|\*:root) )?\*$/.test(target) ? "*" : target;
+          if (!visibleFor.has(key)) visibleFor.set(key, new Map());
+          visibleFor.get(key).set(r.conditions.join("\n"), r.conditions);
+        }
+      }
+      // A rule inside `@media print` does not cover a removal on screen.
+      const covers = (key, rule) => visibleFor.has(key) && [...visibleFor.get(key).values()].some((conditions) => conditions.every((c) => rule.conditions.includes(c)));
+      // Innermost rules do not overlap and come in source order, so the rule
+      // around a removal is found by binary search, keeping a long sheet linear.
+      const ruleAt = (at) => {
+        let lo = 0;
+        let hi = cssRules.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (cssRules[mid].start <= at) lo = mid + 1;
+          else hi = mid;
+        }
+        const r = cssRules[lo - 1];
+        return r && at < r.end ? r : undefined;
+      };
+      const fileHasFocusVisible = /focus-visible/.test(code);
+      for (const at of removals) {
+        const rule = ruleAt(at);
+        if (!rule) {
+          if (!fileHasFocusVisible) hits.push(at);
+          continue;
+        }
+        // A ring or border drawn by a focus rule replaces the outline, and so
+        // may a mixin it applies (`@include`, `@apply`, a Less `.ring()`). In a
+        // rule for the resting state they are only the element's look.
+        if (rule.parts.every((s) => s.includes(":focus")) && drawsFocusIndicator(rule.body, mixins)) continue;
+        // An outline set again after the removal wins in every state, when it
+        // names a style: `outline: 2px` alone resets the style to none.
+        const later = /\boutline\s*:\s*([^;]*)/i.exec(code.slice(at + 1, rule.end));
+        if (later && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)\b/i.test(later[1]) && !/^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])|\btransparent\b/i.test(later[1])) continue;
+        // Each selector of a list needs its own replacement.
+        if (covers("*", rule) || rule.parts.every((s) => s.includes(":focus-visible") || covers(focusTarget(s), rule))) continue;
+        hits.push(at);
       }
       return hits;
     },
@@ -3107,13 +3405,15 @@ const rules = [
           || hasSpread
           || (stack === "web" && /\bv-bind\s*=\s*(?:"[^"]*\{\s*[^"]*\balt\s*(?::|[,}])[^"]*"|'[^']*\{\s*[^']*\balt\s*(?::|[,}])[^']*')/.test(tag))
           || (stack === "web" && /\s:?alt(?=[\s/>]|$)/.test(stripped));
-        // role="presentation" or role="none" is explicitly decorative. The
-        // leading whitespace keeps data-role and role inside another attribute
-        // value from counting; the value must be a static string (#399).
-        const roleAttr = /(?<=\s)role\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i.exec(tag);
+        // role="presentation" or role="none" is explicitly decorative (axe
+        // image-alt agrees). Leading whitespace keeps data-role and a role=
+        // buried inside another attribute value from counting; the value must
+        // be a static string: quoted, unquoted HTML, or a JSX {"..."} /
+        // {'...'} / {`...`} literal (#399).
+        const roleAttr = /(?<=\s)role\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\}|[^\s/>"'{=]+)/i.exec(tag);
         const decorative =
           roleAttr &&
-          /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["']\s*(?:presentation|none)\s*["']\s*\})\s*$/i.test(
+          /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["'`]\s*(?:presentation|none)\s*["'`]\s*\}|(?:presentation|none))\s*$/i.test(
             roleAttr[1],
           );
         if (!hasAlt && !decorative) hits.push(m.index);
@@ -3267,7 +3567,7 @@ const rules = [
     stacks: null,
     message: "A greeting spending prime screen space.",
     fix: "Use that space for what a returning user came to do.",
-    find({ code }) {
+    find({ code, file }) {
       // Flag the greeting with or without "!": "Welcome back", "Welcome back,
       // Sarah", "Welcome back, {name}", "Welcome back!". Time-of-day greetings
       // ("Good morning", "Good afternoon", "Good evening", "Good ${timeOfDay}")
@@ -3284,8 +3584,9 @@ const rules = [
       // "Welcome back to the team page" stays quiet. A trailing emoji
       // ("Hello, {name} 👋"), including a skin-tone modifier ("👋🏽"), is
       // allowed before that boundary.
+      // The name may also be an ERB or EJS output tag.
       const hits = [];
-      for (const m of matches(/\b(?:welcome back\s*(?:,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))?|(?:good (?:morning|afternoon|evening)|good \$\{\w+\}|hello|hi|hey)\s*,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))(?=(?:\s*[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+)?\s*(?:[!?.]|["'`}]|<|$))/iu, code)) {
+      for (const m of matches(/\b(?:welcome back\s*(?:,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))?|(?:good (?:morning|afternoon|evening)|good \$\{\w+\}|hello|hi|hey)\s*,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))(?=(?:\s*[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+)?\s*(?:[!?.]|["'`}]|<|$))/iu, code)) {
         // "World", "there", "everyone" and "all" after the comma are not names,
         // and neither is a self-introduction ("Hi, I'm ...", "Hi, I am ...") (#474).
         const comma = m[0].indexOf(",");
@@ -3295,6 +3596,8 @@ const rules = [
           const word = /^[A-Za-z][A-Za-z'’\-]*/.exec(after);
           if (word && ["world", "there", "everyone", "all"].includes(word[0].toLowerCase())) continue;
         }
+        // In ERB, `<%-` is a trimmed control tag.
+        if (m[0].includes("<%-") && !/\.ejs$/i.test(file)) continue;
         // A greeting inside a log call is not shown to a returning user (#474).
         if (insideLogCall(code, m.index)) continue;
         hits.push(m.index);
@@ -3594,7 +3897,9 @@ function projectKind(dir, kindCache) {
       }
     })();
     const has = (re) => deps.some((d) => re.test(d));
-    const mobile = has(/^(?:react-native|expo|@capacitor\/|@ionic\/|nativescript|@nativescript\/)/);
+    // Match "expo" / "react-native" exactly or as a prefix with "-" (#565), so
+    // exponential-backoff and export-to-csv don't make a website a phone app.
+    const mobile = has(/^(?:react-native(?:-|$)|expo(?:-|$)|@capacitor\/|@ionic\/|nativescript|@nativescript\/)/);
     const universal = has(/^(?:react-native-web|@expo\/metro-runtime)$/);
     const web = has(/^(?:react-dom|next|vue|nuxt|svelte|@sveltejs\/kit|astro|@angular\/core|solid-js|@remix-run\/.+|vite|preact|gatsby)$/);
     kind = mobile ? (universal ? "universal" : "mobile") : web ? "web" : "unknown";
@@ -3641,14 +3946,42 @@ function walk(target, opts, out = [], unreadableDirs = []) {
 }
 
 const IGNORE_DIRECTIVE_RE = /(?:unslop-anything|unslopovich)-ignore(?:\s+([A-Za-z](?:[\w-]*\w)?(?:(?:\s*,\s*|\s+)[A-Za-z](?:[\w-]*\w)?)*))?/;
-const OWN_COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\{\s*\/\*|\*|<!--|#)/;
+// Template comment openers too (issue #502): {{--, {{!, {#, <%#.
+// A line that is ONLY a comment: the comment must close on the line with
+// only whitespace after it (CodeRabbit #537). Content after the closer
+// (e.g. `{# ... #}<p>x</p>`) means the line is not a standalone comment
+// line and must not silence the next line. `//`, `#` and `*` lines have no
+// closer, so the rest of the line is comment by definition.
+const OWN_COMMENT_ONLY_LINE_RE = /^\s*(?:\/\/.*|\/\*.*\*\/|\{\s*\/\*.*\*\/\s*\}|\{\{--.*--\}\}|\{\{!.*\}\}|\{#.*#\}|<%#.*%>|\*.*|<!--.*-->|#.*)\s*$/;
 const OPENING_TAG_LINE_RE = /^\s*<([A-Za-z][\w:.-]*)(?=[\s/<>]|$)/;
+
+// True when the text before a directive ends inside a template comment
+// opened by `opener` and not yet closed by `closer` (CodeRabbit #537).
+function insideTemplateComment(before, opener, closer) {
+  const openAt = before.lastIndexOf(opener);
+  return openAt !== -1 && !before.slice(openAt + opener.length).includes(closer);
+}
 
 function lineMatchesIgnoreDirective(lineText, ruleId) {
   if (!lineText) return false;
   const m = IGNORE_DIRECTIVE_RE.exec(lineText);
   if (!m) return false;
-  return m[1] ? m[1].split(/\s*,\s*|\s+/).includes(ruleId) : /^\s*(?:$|-->|\*\/|--?(?=\s|$)|:)/.test(lineText.slice(m.index + m[0].length));
+  if (m[1]) return m[1].split(/\s*,\s*|\s+/).includes(ruleId);
+  const rest = lineText.slice(m.index + m[0].length);
+  // A bare directive silences the line only when the comment closes right
+  // after it (issue #502): --> and */ join --, : and end-of-line as closers.
+  if (/^\s*(?:$|-->|\*\/|--?(?=\s|$)|:)/.test(rest)) return true;
+  // Template closers (--}}, }}, #}, %>) only count when the directive sits
+  // inside a matching template comment: a bare {{ }} expression is not a
+  // comment, so its }} must not silence the line (CodeRabbit #537). The long
+  // Handlebars comment {{!-- ... --}} needs its own check: an interpolation
+  // example such as {{name}} inside it contains }} which would end the
+  // short {{! test early, even though the comment is still open.
+  const before = lineText.slice(0, m.index);
+  if (/^\s*(?:--}}|}})/.test(rest) && (insideTemplateComment(before, "{{!", "}}") || insideTemplateComment(before, "{{!--", "--}}") || insideTemplateComment(before, "{{--", "--}}"))) return true;
+  if (/^\s*#\}/.test(rest) && insideTemplateComment(before, "{#", "#}")) return true;
+  if (/^\s*%>/.test(rest) && insideTemplateComment(before, "<%#", "%>")) return true;
+  return false;
 }
 
 function skipTypeArguments(text, at) {
@@ -3681,7 +4014,7 @@ function collectIgnoredTagRanges(code, lines, starts) {
   const ranges = [];
   for (let i = 1; i < lines.length; i++) {
     const commentLine = lines[i - 1];
-    if (!OWN_COMMENT_LINE_RE.test(commentLine) || !IGNORE_DIRECTIVE_RE.test(commentLine)) continue;
+    if (!OWN_COMMENT_ONLY_LINE_RE.test(commentLine) || !IGNORE_DIRECTIVE_RE.test(commentLine)) continue;
     const codeLine = code.slice(starts[i], starts[i] + lines[i].length);
     const tagMatch = OPENING_TAG_LINE_RE.exec(codeLine);
     if (!tagMatch) continue;
@@ -3705,7 +4038,7 @@ function collectIgnoredTagRanges(code, lines, starts) {
 function ignoredByComment(lines, line, ruleId, index = -1, tagRanges = null) {
   if (lineMatchesIgnoreDirective(lines[line - 1], ruleId)) return true;
   const previous = lines[line - 2];
-  if (OWN_COMMENT_LINE_RE.test(previous || "") && lineMatchesIgnoreDirective(previous, ruleId)) {
+  if (OWN_COMMENT_ONLY_LINE_RE.test(previous || "") && lineMatchesIgnoreDirective(previous, ruleId)) {
     return true;
   }
   if (index >= 0 && tagRanges) {
