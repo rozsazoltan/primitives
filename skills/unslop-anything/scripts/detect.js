@@ -349,17 +349,9 @@ function blankComments(text, stack) {
       i = skipRegex(text, i);
       continue;
     }
-    if (stack === "swift" && c === '"') {
-      // Swift raw strings use #"..."# (or more hashes). Quotes and // inside
-      // them are literal text, not delimiters or comments.
-      let hashes = 0;
-      while (text[i - 1 - hashes] === "#") hashes++;
-      if (hashes > 0) {
-        const closing = (text.startsWith('"""', i) ? '"""' : '"') + "#".repeat(hashes);
-        const end = text.indexOf(closing, i + 1);
-        i = end === -1 ? text.length : end + closing.length;
-        continue;
-      }
+    if (stack === "swift" && c === '"' && text[i - 1] === "#") {
+      i = skipSwiftRawString(text, i);
+      continue;
     }
     if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && text.startsWith('"""', i)) || (c === "'" && stack === "dart" && text.startsWith("'''", i))) {
       i = skipTripleQuoted(text, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(text, i)));
@@ -442,6 +434,20 @@ function skipTripleQuoted(text, i, raw) {
   return text.length;
 }
 
+// Swift raw strings use #"..."# (or more hashes), including multiline forms.
+function skipSwiftRawString(text, i) {
+  let hashes = 1;
+  while (text[i - 1 - hashes] === "#") hashes++;
+  const quote = text.startsWith('"""', i) ? '"""' : '"';
+  const marker = "#".repeat(hashes);
+  const closing = quote + marker;
+  for (let k = i + quote.length; k < text.length; k++) {
+    if (text.startsWith(closing, k)) return k + closing.length;
+    if (text[k] === "\\" && text.startsWith(marker, k + 1)) k += marker.length + 1;
+  }
+  return text.length;
+}
+
 // Collect string literal contents with their starting offsets. This is used by
 // rules that care about a whole literal rather than text inside it. It keeps
 // JSX prose apostrophes, Swift interpolation and Swift raw strings from being
@@ -461,7 +467,7 @@ function stringLiterals(code, stack) {
   const isTriple = (i) =>
     TRIPLE_QUOTE_STACKS.has(stack) && (code[i] === '"' || (code[i] === "'" && stack === "dart")) && code.startsWith(code[i].repeat(3), i);
 
-  const openLiteral = (i) => {
+  const openLiteral = (i, xmlAttributeValue) => {
     const quote = code[i];
     const hashes = rawHashes(i);
     const triple = isTriple(i);
@@ -470,20 +476,42 @@ function stringLiterals(code, stack) {
       start: i,
       from: i + delimiter.length,
       closer: delimiter + "#".repeat(hashes),
-      escapes: hashes === 0 && !(triple && stack === "kotlin") && !(stack === "dart" && dartRawQuote(code, i)),
+      escapes: stack !== "xml" && hashes === 0 && !(triple && stack === "kotlin") && !(stack === "dart" && dartRawQuote(code, i)),
       interpolates: stack === "swift" && quote === '"' && hashes === 0,
-      lineBound: !triple && hashes === 0 && quote !== "`",
+      lineBound: !triple && hashes === 0 && quote !== "`" && !xmlAttributeValue,
     };
   };
 
   const frames = [];
+  // Keep XML attribute detection in this pass so large files stay linear.
+  let xmlInTag = false;
+  let xmlAwaitingAttributeValue = false;
   let i = 0;
   while (i < code.length) {
     const top = frames[frames.length - 1];
     const c = code[i];
     if (!top) {
+      if (stack === "xml" && c === "<") {
+        xmlInTag = true;
+        xmlAwaitingAttributeValue = false;
+      } else if (stack === "xml" && xmlInTag && c === ">") {
+        xmlInTag = false;
+        xmlAwaitingAttributeValue = false;
+      } else if (stack === "xml" && xmlInTag && c === "=") {
+        xmlAwaitingAttributeValue = true;
+      } else if (
+        stack === "xml"
+        && xmlAwaitingAttributeValue
+        && !/\s/.test(c)
+        && c !== '"'
+        && c !== "'"
+      ) {
+        xmlAwaitingAttributeValue = false;
+      }
       if (quoteStart(i)) {
-        frames.push(openLiteral(i));
+        const xmlAttributeValue = stack === "xml" && xmlInTag && xmlAwaitingAttributeValue;
+        frames.push(openLiteral(i, xmlAttributeValue));
+        if (xmlAttributeValue) xmlAwaitingAttributeValue = false;
         i = frames[frames.length - 1].from;
       } else {
         i++;
@@ -712,15 +740,15 @@ function skipExpressionLiteral(text, at, end) {
 
 // Walks an opening tag from `from` and returns the index of its closing ">", or -1. A > inside a
 // quoted attribute value (title="a > b") does not end the tag, and a brace inside a string or a
-// regex literal in an expression (onLoad={() => f("}")}) does not close it. `own(i)` is called
-// for each character outside {...} expressions: the element's own attributes.
+// regex literal in an expression (onLoad={() => f("}")}) does not close it. `own(i, quote)`
+// is called for each character outside {...} expressions, with the active quote if any.
 function walkTag(text, from, own, onExpression) {
   let depth = 0;
   let quote = null;
   let expressionStart = -1;
   for (let i = from; i < text.length; i++) {
     const c = text[i];
-    if (own && depth === 0) own(i);
+    if (own && depth === 0) own(i, quote);
     if (quote) {
       if (c === "\\" && depth > 0) i++;
       else if (c === quote) quote = null;
@@ -820,7 +848,8 @@ function jsxElementEnd(text, at) {
 }
 
 function exactIoniconSparkleValue(value, isAngularBinding = false) {
-  const variants = /^(?:sparkles(?:-outline|-sharp)?|sparkles(?:Outline|Sharp))$/;
+  // Material's sparkle in React Native's MaterialIcons set is name="auto-awesome" (#728).
+  const variants = /^(?:sparkles(?:-outline|-sharp)?|sparkles(?:Outline|Sharp)|auto-awesome|auto-fix-(?:high|normal|off))$/;
   let candidate = value.trim();
   if (candidate.startsWith("{") && candidate.endsWith("}")) {
     candidate = candidate.slice(1, -1).trim();
@@ -840,20 +869,116 @@ function exactIoniconSparkleValue(value, isAngularBinding = false) {
 }
 
 function isOwnTagAttribute(text, from, index) {
+  return ownTagAttributeScanner(text, from)(index);
+}
+
+// isOwnTagAttribute for one tag and rising indexes: each call carries on from
+// where the last one stopped, so the tag is read once however many are asked.
+function ownTagAttributeScanner(text, from) {
   let depth = 0;
   let quote = null;
-  for (let i = from; i < index; i++) {
-    const c = text[i];
-    if (quote) {
-      if (c === "\\" && depth > 0) i++;
-      else if (c === quote) quote = null;
-    } else if (c === "/" && depth > 0 && regexInExpression(text, i)) {
-      i = skipRegex(text, i) - 1;
-    } else if ((c === '"' || c === "'" || (depth > 0 && c === "`")) && !(depth > 0 && proseApostrophe(text, i))) quote = c;
-    else if (c === "{") depth++;
-    else if (c === "}" && depth > 0) depth--;
-  }
-  return depth === 0 && quote === null;
+  let i = from;
+  return (index) => {
+    for (; i < index; i++) {
+      const c = text[i];
+      if (quote) {
+        if (c === "\\" && depth > 0) i++;
+        else if (c === quote) quote = null;
+      } else if (c === "/" && depth > 0 && regexInExpression(text, i)) {
+        i = skipRegex(text, i) - 1;
+      } else if ((c === '"' || c === "'" || (depth > 0 && c === "`")) && !(depth > 0 && proseApostrophe(text, i))) quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}" && depth > 0) depth--;
+    }
+    return depth === 0 && quote === null;
+  };
+}
+
+const ARIA_ATTRIBUTE_ENTITIES = new Map(Object.entries({
+  amp: "&", AMP: "&", apos: "'", quot: '"', QUOT: '"',
+  bsol: "\\", grave: "`", DiacriticalGrave: "`",
+  Tab: "\t", NewLine: "\n", nbsp: "\u00a0", NonBreakingSpace: "\u00a0",
+  ensp: "\u2002", emsp: "\u2003", emsp13: "\u2004", emsp14: "\u2005",
+  numsp: "\u2007", puncsp: "\u2008", thinsp: "\u2009", ThinSpace: "\u2009",
+  hairsp: "\u200a", VeryThinSpace: "\u200a", MediumSpace: "\u205f", ThickSpace: "\u205f\u200a",
+}));
+
+// Decode numeric references and named characters that affect blank values or
+// string syntax. A label containing &amp;#32; still has text after one pass.
+function decodeAriaAttribute(value, stack) {
+  const references = /&#(?:[xX]([\da-fA-F]+)|(\d+))(;?)|&([A-Za-z][\dA-Za-z]*);|&(AMP|amp|QUOT|quot|nbsp)(?![\dA-Za-z=;])/g;
+  return value.replace(references, (reference, hex, decimal, semicolon, named, legacy) => {
+    if (named) return ARIA_ATTRIBUTE_ENTITIES.get(named) ?? reference;
+    if (stack !== "web" && !semicolon) return reference;
+    if (legacy) {
+      return ARIA_ATTRIBUTE_ENTITIES.get(legacy);
+    }
+    const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : reference;
+  });
+}
+
+function decodeAriaString(value, angularBinding) {
+  const escapes = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", 0: "\0" };
+  return value.replace(/\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\r\n|[\n\r\u2028\u2029])|([\s\S]))/g,
+    (escape, point, unicode, byte, newline, character) => {
+      // Angular uses its own expression lexer. For example, \x20 becomes "x20".
+      if (angularBinding && (point || byte || character === "b" || character === "0")) return escape.slice(1);
+      if (newline) return angularBinding ? newline : "";
+      if (character !== undefined) return escapes[character] ?? character;
+      const code = Number.parseInt(point ?? unicode ?? byte, 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : escape;
+    });
+}
+
+// An accessible name or a hidden image satisfies the image-alt check (#585).
+function hasImageAriaAlternative(tag, from, stack) {
+  if (!/aria-label|aria-hidden/i.test(tag)) return false;
+  const attribute = /(?:(v-bind:|:)?(aria-label(?:ledby)?|aria-hidden)|\[attr\.(aria-label(?:ledby)?|aria-hidden)\])(?=[\s=/>]|$)(\s*=\s*)?/iy;
+  const textValue = /"([^"]*)"|'([^']*)'|([^\s"'{}=<>]+)/y;
+  let previous = "";
+  let found = false;
+  walkTag(tag, from, (i, quote) => {
+    if (found || /\s/.test(tag[i])) return;
+    const afterEquals = previous === "=";
+    previous = tag[i];
+    if (quote || afterEquals || !/\s/.test(tag[i - 1])) return;
+    attribute.lastIndex = i;
+    const match = attribute.exec(tag);
+    if (!match) return;
+
+    const hidden = (match[2] ?? match[3]).toLowerCase() === "aria-hidden";
+    const angularBinding = Boolean(match[3]);
+    const binding = Boolean(match[1]) || angularBinding;
+    if (!match[4]) {
+      found = hidden && !binding;
+      return;
+    }
+
+    const start = attribute.lastIndex;
+    const braces = tag[start] === "{";
+    let value;
+    if (braces) {
+      const end = jsxExpressionEnd(tag, start + 1);
+      if (end === -1) return;
+      value = tag.slice(start + 1, end).trim();
+    } else {
+      textValue.lastIndex = start;
+      const literal = textValue.exec(tag);
+      if (!literal) return;
+      // Vue and Angular decode the attribute before parsing the expression.
+      value = decodeAriaAttribute(literal[1] ?? literal[2] ?? literal[3], stack).trim();
+    }
+    if (braces || binding) {
+      const quote = value[0];
+      if ((quote === '"' || quote === "'" || quote === "`") && value.length > 1 &&
+          value.endsWith(quote) && skipExpressionLiteral(value, 0, value.length) === value.length) {
+        value = decodeAriaString(value.slice(1, -1), angularBinding).trim();
+      } else if (/^(?:null|undefined|false)$/.test(value)) return;
+    }
+    found = hidden ? value === "true" : value.length > 0;
+  });
+  return found;
 }
 
 function containingTagName(text, index) {
@@ -877,27 +1002,108 @@ function containingTagName(text, index) {
   return owner;
 }
 
-// The opening tags of the elements still open at `index`, innermost last.
-// Void elements never contain content, and self-closing tags do not either.
-function enclosingElementTags(text, index) {
+// Returns a function that gives the innermost element still open at
+// `index` as { name, tag, parent }, or null when none is: `tag` is the
+// opening tag and `parent` the element around it. Entries are never
+// changed and nothing is copied per call, so the same entry comes back for
+// every position it encloses and callers may keep what they work out about
+// a tag, or about a tag and the ones around it, on it.
+// Void elements never contain content, and
+// self-closing tags do not either. A tag whose ">" is at or after `index`
+// does not count, since `index` is then inside the tag itself.
+// Positions usually come in increasing order (the matches of one rule), so
+// the open elements are carried forward from one call to the next instead
+// of being rebuilt from the start of the file every time (#617). Only the
+// tags after one that `index` sits inside are read again. The walk a closing
+// tag makes up the open elements counts toward the budget too. Past
+// SCAN_BUDGET, the tags read so far are returned.
+function enclosingElementTracker(text) {
   const voids = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
-  const stack = [];
   const tagRe = /<(\/?)([A-Za-z][\w:.-]*)(?=[\s/>])/g;
-  let m;
-  while ((m = tagRe.exec(text)) && m.index < index) {
+  let stack = null;
+  let next = null;
+  let done = false;
+  let last = 0;
+  let spent = 0;
+  // The ">" of the opening tag at match m (-1 when nothing closes it),
+  // memoized on the match so it is read once.
+  const opening = (m) => {
+    if (m.end === undefined) {
+      const from = m.index + m[0].length;
+      m.end = tagEnd(text, from);
+      spent += (m.end === -1 ? text.length : m.end) - from;
+    }
+    return m.end;
+  };
+  // The innermost open element after the tag at match m, given `top`
+  // before it, or undefined when the tag's ">" is not before `index`.
+  const apply = (top, m, index) => {
     const name = m[2];
     if (m[1] === "/") {
-      for (let i = stack.length - 1; i >= 0; i--) {
-        if (stack[i].name === name) { stack.length = i; break; }
+      for (let entry = top; entry; entry = entry.parent) {
+        spent++;
+        if (entry.name === name) return entry.parent;
       }
-      continue;
+      return top;
     }
-    const end = tagEnd(text, m.index + m[0].length);
-    if (end === -1 || end >= index || voids.has(name.toLowerCase())) continue;
-    if (/\/\s*$/.test(text.slice(m.index + m[0].length, end))) continue;
-    stack.push({ name, tag: text.slice(m.index, end + 1) });
+    const end = opening(m);
+    if (end !== -1 && end >= index) return undefined;
+    if (end === -1 || voids.has(name.toLowerCase())) return top;
+    if (/\/\s*$/.test(text.slice(m.index + m[0].length, end))) return top;
+    return { name, tag: text.slice(m.index, end + 1), parent: top };
+  };
+  return (index) => {
+    if (index < last) {
+      stack = null;
+      next = null;
+      done = false;
+      tagRe.lastIndex = 0;
+    }
+    last = index;
+    // Settle every tag before index whose ">" is also before it: later
+    // positions read it the same way.
+    while (spent <= SCAN_BUDGET) {
+      // exec starts over from 0 after a failed search, so remember it.
+      if (!next && !done) {
+        next = tagRe.exec(text);
+        done = !next;
+      }
+      if (!next || next.index >= index) break;
+      const top = apply(stack, next, index);
+      if (top === undefined) break;
+      stack = top;
+      next = null;
+    }
+    if (!next || next.index >= index || spent > SCAN_BUDGET) return stack;
+    // index is inside the tag at `next`: read the rest up to index without
+    // settling it, since a later position may be past that tag's ">".
+    let open = stack;
+    const rest = new RegExp(tagRe.source, "g");
+    rest.lastIndex = next.index + 1;
+    spent += index - next.index;
+    let m;
+    while (spent <= SCAN_BUDGET && (m = rest.exec(text)) && m.index < index) {
+      const top = apply(open, m, index);
+      if (top !== undefined) open = top;
+    }
+    return open;
+  };
+}
+
+// True when the element `entry` (from enclosingElementTracker) or one
+// around it is a rating input. The answer is kept on each entry, so a tag
+// is read once and the elements around it are not walked again for the
+// next position inside them (#617).
+function insideRatingInput(entry) {
+  const path = [];
+  let e = entry;
+  for (; e && e.ratingInside === undefined; e = e.parent) path.push(e);
+  let inside = e ? e.ratingInside : false;
+  for (let i = path.length - 1; i >= 0; i--) {
+    inside = inside || isRatingInputTag(path[i].tag);
+    path[i].ratingInside = inside;
   }
-  return stack.map((entry) => entry.tag);
+  return inside;
 }
 
 // True when an opening tag's own attributes mark it as a rating input
@@ -919,31 +1125,56 @@ function isRatingInputTag(tag) {
 // between it and the run, and its closing quote on the same line after
 // it. Of the quote kinds that fit, the one opening nearest the run wins
 // (a line can hold an earlier string of another kind).
-function stringLiteralAround(code, start, end) {
-  let best = null;
-  for (const q of ['"', "'", "`"]) {
-    const open = code.lastIndexOf(q, start - 1);
-    if (open === -1 || code.slice(open + 1, start).includes("\n")) continue;
-    let escaped = false;
-    let closed = false;
-    for (let i = open + 1; i < start; i++) {
-      if (escaped) { escaped = false; continue; }
-      if (code[i] === "\\") { escaped = true; continue; }
-      if (code[i] === q) { closed = true; break; }
+// Returns a function of (start, end) for one file. Runs usually come in
+// increasing order, so the last quote and newline before a run are carried
+// forward, and the closing quote found for one run is reused for the next
+// run on the same line, instead of walking the line, or the whole file, for
+// every run (#617).
+function stringLiteralFinder(code) {
+  const quotes = ['"', "'", "`"];
+  let cursor = 0;
+  let lastNewline = -1;
+  const lastQuote = { '"': -1, "'": -1, "`": -1 };
+  // Per quote kind: the scan from `from` stopped at `stop`, the first
+  // newline or unescaped quote of that kind (or the end of the file).
+  const ahead = {};
+  return (start, end) => {
+    if (start < cursor) {
+      cursor = 0;
+      lastNewline = -1;
+      for (const q of quotes) { lastQuote[q] = -1; ahead[q] = null; }
     }
-    if (closed) continue;
-    let close = -1;
-    escaped = false;
-    for (let i = end; i < code.length; i++) {
-      if (code[i] === "\n") break;
-      if (escaped) { escaped = false; continue; }
-      if (code[i] === "\\") { escaped = true; continue; }
-      if (code[i] === q) { close = i; break; }
+    for (; cursor < start; cursor++) {
+      const c = code[cursor];
+      if (c === "\n") lastNewline = cursor;
+      else if (c === '"' || c === "'" || c === "`") lastQuote[c] = cursor;
     }
-    if (close === -1) continue;
-    if (!best || open > best.open) best = { open, close };
-  }
-  return best;
+    let best = null;
+    for (const q of quotes) {
+      // The nearest quote before the run, so no other quote of its kind
+      // sits between it and the run.
+      const open = lastQuote[q];
+      if (open === -1 || lastNewline > open) continue;
+      // A scan that started earlier on the line passes through `end` in the
+      // same state, since the character before `end` is a star, not a
+      // backslash, so its stop is also this run's stop.
+      let a = ahead[q];
+      if (!a || end < a.from || end > a.stop || code[end - 1] === "\\") {
+        let stop = end;
+        let escaped = false;
+        for (; stop < code.length; stop++) {
+          if (code[stop] === "\n") break;
+          if (escaped) { escaped = false; continue; }
+          if (code[stop] === "\\") { escaped = true; continue; }
+          if (code[stop] === q) break;
+        }
+        a = ahead[q] = { from: end, stop };
+      }
+      if (code[a.stop] !== q) continue;
+      if (!best || open > best.open) best = { open, close: a.stop };
+    }
+    return best;
+  };
 }
 
 // True when a star run is a template for a data-driven rating rather
@@ -952,19 +1183,70 @@ function stringLiteralAround(code, start, end) {
 // variable (an array of star strings indexed by the rating counts too).
 // A constant slice, e.g. slice(0, 3), still shows a fixed number of
 // stars and stays a claim.
-function isStarTemplate(code, m) {
-  const str = stringLiteralAround(code, m.index, m.index + m[0].length);
+// `str` is the string literal around the run, from stringLiteralFinder.
+// No declaration match can start before `from` (see starTemplateChecker).
+// The text read for the declaration check is added to budget.spent, and
+// past SCAN_BUDGET that check is skipped: the answer is then false.
+function isStarTemplate(code, str, from, budget, uses) {
   if (!str) return false;
-  // "★★★★★".slice(0, rating): the literal is rendered from data.
-  if (/^\s*\.\s*(?:slice|substring)\s*\([^)]*[A-Za-z]/.test(code.slice(str.close + 1))) return true;
-  const before = code.slice(0, str.open);
+  // "★★★★★".slice(0, rating): the literal is rendered from data. A letter
+  // must come before the first ")", so the read stops at the first letter
+  // or ")", which is at the latest the next literal's own call. It needs
+  // no budget and runs past it too.
+  const direct = /\s*\.\s*(?:slice|substring)\s*\([^)A-Za-z]*[A-Za-z]/y;
+  direct.lastIndex = str.close + 1;
+  if (direct.test(code)) return true;
+  if (budget.spent > SCAN_BUDGET) return false;
+  budget.spent += str.open - from;
+  const before = code.slice(from, str.open);
   const decl = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:\[[^\]]*|[^;"']*)$/.exec(before)
     || /([A-Za-z_$][\w$]*)\s*=\s*(?:\[[^\]]*|[^;"']*)$/.exec(before)
     || /([A-Za-z_$][\w$]*)\s*:\s*[^;"']*$/.exec(before);
   if (!decl) return false;
   const name = decl[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const use = new RegExp(`\\b${name}\\s*(?:\\.\\s*(?:slice|substring)\\s*\\([^)]*[A-Za-z]|\\[\\s*[A-Za-z_$])`);
-  return use.test(code.slice(str.close + 1));
+  // The first use after the literal is kept per name: it is still the first
+  // use for a later literal until one closes past it. The search starts
+  // right after a closing quote either way, so \b reads the same.
+  let use = uses.get(name);
+  if (!use || (use.at !== -1 && use.at <= str.close)) {
+    const re = new RegExp(`\\b${name}\\s*(?:\\.\\s*(?:slice|substring)\\s*\\([^)A-Za-z]*[A-Za-z]|\\[\\s*[A-Za-z_$])`, "g");
+    re.lastIndex = str.close + 1;
+    const m = re.exec(code);
+    budget.spent += (m ? m.index : code.length) - str.close;
+    use = { at: m ? m.index : -1 };
+    uses.set(name, use);
+  }
+  return use.at !== -1;
+}
+
+// Returns a function that runs isStarTemplate on a star run's string
+// literal (from stringLiteralFinder) with a narrow look-back (#617). A
+// declaration match ends at the literal. Its name and "=" or ":" hold no
+// ";", quote or bracket, and the value after them is either an array with
+// no "]" or a value with no ";" or quote. So the match starts after the last
+// ";", '"' or "'", or, when a "[" is still open, after the last "]".
+// Literals come in increasing order, so those positions are carried forward.
+function starTemplateChecker(code, budget) {
+  let cursor = 0;
+  let lastStop = -1;
+  let lastOpen = -1;
+  let lastClose = -1;
+  const uses = new Map();
+  return (str) => {
+    if (str.open < cursor) {
+      cursor = 0;
+      lastStop = lastOpen = lastClose = -1;
+      uses.clear();
+    }
+    for (; cursor < str.open; cursor++) {
+      const c = code[cursor];
+      if (c === ";" || c === '"' || c === "'") lastStop = cursor;
+      else if (c === "[") lastOpen = cursor;
+      else if (c === "]") lastClose = cursor;
+    }
+    const from = lastOpen > lastClose ? Math.min(lastStop, lastClose) + 1 : lastStop + 1;
+    return isStarTemplate(code, str, from, budget, uses);
+  };
 }
 
 // isRegexStart, plus the slash right after an arrow (() => /x/.test(v)).
@@ -993,6 +1275,28 @@ function stylesheets(code, stack) {
     text: m[1],
     offset: m.index + m[0].indexOf(">") + 1,
   }));
+}
+
+// Preserve offsets while making interpolated CSS values fail static value checks.
+function readCssTemplate(code, from, to) {
+  const parts = [];
+  const interpolations = [];
+  let start = from;
+  for (let i = from; i < to; i++) {
+    if (code[i] === "`") {
+      parts.push(code.slice(start, i));
+      return { text: parts.join(""), end: i + 1, interpolations };
+    }
+    if (code[i] === "\\") { i++; continue; }
+    if (!code.startsWith("${", i)) continue;
+    const end = closeIndex(code, i + 1, true);
+    if (end === -1 || end > to) return null;
+    parts.push(code.slice(start, i + 1), code.slice(i + 1, end).replace(/[^\n]/g, " "));
+    interpolations.push([i + 2, end - 1]);
+    start = end;
+    i = end - 1;
+  }
+  return null;
 }
 
 // The element a focus selector styles: `.btn:focus`, `.btn:hover:focus` and
@@ -1254,9 +1558,66 @@ function animationShorthand(value) {
   });
 }
 
+// Selectors that look like loading UI, same test decorative-pulse uses (#383 / #580):
+// `.spinner`, `.loader`, `.loading-dots`, `.skeleton`, `.shimmer`. Every comma-separated
+// member must match; a mixed list (`.spinner, .card`) still counts as motion to report.
+function isLoadingCssSelector(selector) {
+  const parts = splitCssValue(selector, ",").filter(Boolean);
+  return parts.length > 0 && parts.every((part) => /\b(?:spin|loader|loading|skeleton|shimmer)/i.test(part));
+}
+
+// Keyframe names a rule's animation: / animation-name: points at. Used so reduced-motion
+// can skip a loading rule and the @keyframes it names the same way animate-spin is skipped.
+function cssAnimationNames(body) {
+  const names = [];
+  const nonName = /^(?:none|infinite|alternate(?:-reverse)?|backwards|forwards|both|normal|reverse|running|paused|ease(?:-in(?:-out)?|-out)?|linear|step-(?:start|end)|steps?\([^)]*\)|cubic-bezier\([^)]*\))$/i;
+  const uncommented = body.replace(/\/\*[\s\S]*?\*\//g, " ");
+  for (const declaration of splitCssValue(uncommented, ";")) {
+    const named = /^\s*animation-name\s*:\s*([\s\S]*?)\s*$/i.exec(declaration);
+    if (named) {
+      for (const part of splitCssValue(named[1].replace(/!\s*important\s*$/i, ""), ",")) {
+        const name = part.trim().replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, "$1$2");
+        if (name && !/^none$/i.test(name)) names.push(name);
+      }
+      continue;
+    }
+    const short = /^\s*animation\s*:\s*([\s\S]*?)\s*$/i.exec(declaration);
+    if (!short) continue;
+    const value = short[1].replace(/!\s*important\s*$/i, "").trim();
+    if (/^none\b/i.test(value)) continue;
+    for (const item of splitCssValue(value, ",")) {
+      for (const token of cssTokens(item)) {
+        if (/^-?(?:\d*\.)?\d+m?s$/i.test(token) || nonName.test(token)) continue;
+        const name = token.replace(/^(?:"([\s\S]*)"|'([\s\S]*)')$/, "$1$2");
+        if (name) names.push(name);
+        break;
+      }
+    }
+  }
+  return names;
+}
+
+// Loading-only animation: declarations and the @keyframes names they use (#580).
+function loadingCssMotion(code, stack) {
+  const keyframes = new Set();
+  const animations = new Set();
+  for (const sheet of stylesheets(code, stack)) {
+    for (const m of matches(/(?<![^{};])[^{};]*\{([^{}]*)\}/, sheet.text)) {
+      const body = m[1];
+      const selector = m[0].slice(0, m[0].indexOf("{"));
+      if (!isLoadingCssSelector(selector)) continue;
+      const bodyAt = sheet.offset + m.index + m[0].indexOf("{") + 1;
+      for (const a of matches(/\banimation\s*:\s*["'`]?(?!none\b)[^;"'`\n]{0,500}?\d*\.?\d+m?s\b/, body)) {
+        animations.add(bodyAt + a.index);
+      }
+      for (const name of cssAnimationNames(body)) keyframes.add(name);
+    }
+  }
+  return { keyframes, animations };
+}
+
 function hasDecorativeLoop(selector, body) {
-  const isLoadingSelector = (part) => /\b(?:spin|loader|loading|skeleton|shimmer)/i.test(part);
-  if (splitCssValue(selector, ",").every(isLoadingSelector)) return false;
+  if (isLoadingCssSelector(selector)) return false;
 
   const effective = {
     name: null,
@@ -1301,21 +1662,47 @@ function hasDecorativeLoop(selector, body) {
   ));
 }
 
-// True when the `brush =` at `index` sits inside a TextStyle(...) or
-// SpanStyle(...) call: walk backwards matching parens until the innermost
-// still-open `(` is found and check the callee name in front of it.
-function isTextBrush(code, index) {
-  let depth = 0;
-  for (let i = index - 1; i >= 0; i--) {
-    const c = code[i];
-    if (c === ")") depth++;
-    else if (c === "(") {
-      if (depth > 0) depth--;
-      else {
-        const name = /(?:(?:^|[^\w.])(?:TextStyle|SpanStyle)|\.copy)\s*$/.exec(code.slice(0, i));
-        return Boolean(name);
-      }
+// Returns isTextBrush(index): true when the `brush =` at `index` sits inside a TextStyle(...),
+// SpanStyle(...) or .copy(...) call, judged by the callee name in front of the innermost
+// still-open `(`. Indexes must come in increasing order: one forward pass keeps the stack of
+// open parens, and only the few characters before that `(` are read, so a file full of brushes
+// is read once instead of once per brush (issue #612).
+function textBrushes(code) {
+  const open = [];
+  const answers = new Map();
+  let pos = 0;
+  return (index) => {
+    for (; pos < index; pos++) {
+      if (code[pos] === "(") open.push(pos);
+      else if (code[pos] === ")") open.pop();
     }
+    if (!open.length) return false;
+    const paren = open[open.length - 1];
+    if (!answers.has(paren)) {
+      let end = paren;
+      while (end > 0 && /\s/.test(code[end - 1])) end--;
+      answers.set(paren, /(?:(?:^|[^\w.])(?:TextStyle|SpanStyle)|\.copy)$/.test(code.slice(Math.max(0, end - 10), end)));
+    }
+    return answers.get(paren);
+  };
+}
+
+function hasGradientBindingAt(code, variable, index) {
+  const declaration = new RegExp(
+    `\\bval\\s+${variable}(?:\\s*:\\s*[^=\\n]{1,100})?\\s*=\\s*(?:remember\\s*\\{\\s*)?Brush\\.\\w+Gradient\\b`,
+    "g",
+  );
+  const beforeUse = code.slice(0, index);
+  for (const match of matches(declaration, beforeUse)) {
+    let from = match.index + match[0].length;
+    if (code[from] === "(") from = closeOf(code, from);
+    if (/remember\s*\{/.test(match[0])) {
+      while (/\s/.test(code[from] || "")) from++;
+      if (code[from] === "}") from++;
+    }
+    const region = bindingRegion(code.slice(from), variable);
+    const use = index - from;
+    if (use >= 0 && use < region.length && region.slice(use, use + variable.length) === variable) return true;
   }
   return false;
 }
@@ -1323,22 +1710,39 @@ function isTextBrush(code, index) {
 // Match messages inside log calls or error constructors still open at `index`.
 // Issue #473: a returned or rejected Error can carry an internal message too. Issue #457: Kotlin throw has no "new"; Timber is Android's logger.
 // A closed call leaves any following UI copy visible to the rule.
-function insideLogCall(code, index) {
+// Issue #640: println and Swift's fatalError family never reach the user. A bare
+// error() throws only in Kotlin and a bare log() logs only in Dart; in JS both can be UI.
+const STACK_LOG_CALLS = {
+  kotlin: /(?<![\w$.])error\s*$/,
+  dart: /(?<![\w$.])(?:developer\.)?log\s*$/,
+};
+function insideLogCall(code, index, stack) {
   const lineStart = code.lastIndexOf("\n", index) + 1;
   let start = lineStart;
   for (let lines = 0; lines < 20 && start > 0; lines++) start = code.lastIndexOf("\n", start - 2) + 1;
   start = Math.max(start, Math.min(lineStart, index - 4000));
-  const calls = /(?:\b(?:console|logger|log|Log|Timber)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+(?:new\s+)?[\w$]+(?:\.[\w$]+)*|\bnew\s+[\w$]*Error)\s*$/;
+  const calls = /(?:\b(?:console|logger|log|Log|Timber)\.\w+|\b(?:print|println|debugPrint|NSLog|fatalError|preconditionFailure|assertionFailure)|throw\s+(?:new\s+)?[\w$]+(?:\.[\w$]+)*|\bnew\s+[\w$]*Error)\s*$/;
   const open = [];
   let quote = null;
+  let escapes = true;
   for (let i = start; i < index; i++) {
     const c = code[i];
     if (quote) {
-      if (c === "\\") i++;
+      if (escapes && c === "\\") i++;
       else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
-    } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) quote = c;
+    } else if (stack === "swift" && c === '"' && code[i - 1] === "#") {
+      i = skipSwiftRawString(code, i) - 1;
+    } else if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && code.startsWith('"""', i)) || (c === "'" && stack === "dart" && code.startsWith("'''", i))) {
+      i = skipTripleQuoted(code, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(code, i))) - 1;
+    } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) {
+      quote = c;
+      escapes = stack !== "dart" || !dartRawQuote(code, i);
+    }
     else if (c === "/" && isRegexStart(code, i)) i = skipRegex(code, i) - 1;
-    else if (c === "(") open.push(calls.test(code.slice(Math.max(start, i - 60), i)));
+    else if (c === "(") {
+      const before = code.slice(Math.max(start, i - 60), i);
+      open.push(calls.test(before) || Boolean(STACK_LOG_CALLS[stack]?.test(before)));
+    }
     else if (c === ")") open.pop();
   }
   return open.includes(true);
@@ -1369,11 +1773,77 @@ function closeOf(text, open) {
   return end < 0 ? text.length : end;
 }
 
-function callEnd(text, open, from = open) {
+// Read one argument by name and skip commas inside nested expressions.
+function namedCallArgument(code, from, to, name) {
+  let argumentStart = from;
+  let valueStart = -1;
+  for (let i = from; i < to; i++) {
+    if (i === argumentStart) {
+      name.lastIndex = i;
+      if (name.test(code)) valueStart = name.lastIndex;
+    }
+    if (code[i] === ",") {
+      if (valueStart !== -1) return code.slice(valueStart, i);
+      argumentStart = i + 1;
+      continue;
+    }
+    const literalEnd = skipExpressionLiteral(code, i, to);
+    if (literalEnd !== i) {
+      i = literalEnd - 1;
+    } else if ("([{".includes(code[i])) {
+      const end = closeIndex(code, i);
+      if (end === -1 || end > to) return "";
+      i = end - 1;
+    }
+  }
+  return valueStart === -1 ? "" : code.slice(valueStart, to);
+}
+
+// `text` with every nested { ... } blanked (newlines kept), so a scan of an
+// object body sees only its top-level keys.
+function topLevelOnly(text) {
+  const parts = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "{") continue;
+    const end = closeOf(text, i);
+    parts.push(text.slice(from, i), text.slice(i, end).replace(/[^\n]/g, " "));
+    from = end;
+    i = end - 1;
+  }
+  parts.push(text.slice(from));
+  return parts.join("");
+}
+
+function callEnd(text, open, from = open, budget) {
   const end = closeIndex(text, open, true);
+  if (budget) budget.spent += (end >= 0 ? end : text.length) - open;
   if (end >= 0) return end;
   const eol = text.indexOf("\n", from);
   return eol < 0 ? text.length : eol;
+}
+
+/**
+ * The `cn(...)` / `clsx(...)` calls of a file as `[open, end]` pairs, outermost only: a Tailwind class string can
+ * carry its gradient stops, its focus style or its motion variant in another string of the same call. One pass
+ * per rule, so a file of such strings no longer pays for the prefix before every match (#616, #615).
+ */
+function tailwindCallScopes(code) {
+  const calls = [];
+  const budget = { spent: 0 };
+  for (const c of matches(/\b(?:cn|cx|clsx|classnames|classNames|twMerge|twJoin)\s*\(/, code)) {
+    if (calls.length && c.index < calls[calls.length - 1][1]) continue;
+    if (budget.spent > SCAN_BUDGET) break;
+    const open = c.index + c[0].length - 1;
+    calls.push([open, callEnd(code, open, open, budget)]);
+  }
+  return calls;
+}
+
+/** The call in `scopes` that holds `index`, or null. `state.next` walks forward as the matches ascend. */
+function callHolding(scopes, index, state) {
+  while (state.next < scopes.length && scopes[state.next][1] <= index) state.next++;
+  return state.next < scopes.length && scopes[state.next][0] < index ? scopes[state.next] : null;
 }
 
 // The part of `rest` (the text after a gradient's constructor) during which
@@ -1398,7 +1868,7 @@ function bindingRegion(rest, variable) {
   const blockEndOf = (brace) => closeAt.get(brace) ?? region.length;
 
   const events = [];
-  const write = new RegExp(`(?<![\\w$.])(?:(const|let|var|val)\\s+)?${variable}\\s*=(?![=>])`, "g");
+  const write = new RegExp(`(?<![\\w$.])(?:(const|let|var|val)\\s+)?${variable}(?:\\s*:\\s*[^=;\\n]{1,100})?\\s*=(?![=>])`, "g");
   for (const m of matches(write, region)) {
     events.push({ index: m.index, declares: Boolean(m[1]), shadows: null });
   }
@@ -1788,14 +2258,26 @@ function isGlowValue(value, stack) {
 
 const SCAN_BUDGET = 10_000_000;
 
-function budgetedTagEnd(code, from, budget) {
-  const end = walkTag(code, from);
+function budgetedTagEnd(code, from, budget, onExpression) {
+  const end = walkTag(code, from, undefined, onExpression);
   budget.spent += (end === -1 ? code.length : end) - from;
   return end === -1 ? code.indexOf(">", from) : end;
 }
 
+// A .map( builds a list unless .join( follows it: that is one string (issue #729).
+function mapsToList(text, regexes = false) {
+  const call = /\.map\(/g;
+  while (call.exec(text)) {
+    const end = closeIndex(text, call.lastIndex - 1, regexes);
+    if (end === -1 || !/^\s*\.join\s*\(/.test(text.slice(end, end + 200))) return true;
+    call.lastIndex = end;
+  }
+  return false;
+}
+
 function ownScrollViewMaps(code, from, budget) {
-  const tag = /(?<![\w.])<(?:Animated\.)?ScrollView\b|<\/(?:Animated\.)?ScrollView>/g;
+  // KeyboardAwareScrollView is a plain ScrollView underneath (issue #620).
+  const tag = /(?<![\w.])<(?:Animated\.)?(?:KeyboardAware)?ScrollView\b|<\/(?:Animated\.)?(?:KeyboardAware)?ScrollView>/g;
   tag.lastIndex = from;
   let depth = 1;
   let skipDepth = 0;
@@ -1809,7 +2291,7 @@ function ownScrollViewMaps(code, from, budget) {
         ownFrom = m.index + m[0].length;
       } else if (depth === 1) {
         budget.spent += m.index - from;
-        return mapped || /\.map\(/.test(code.slice(ownFrom, m.index));
+        return mapped || mapsToList(code.slice(ownFrom, m.index), true);
       }
       depth--;
       continue;
@@ -1819,7 +2301,7 @@ function ownScrollViewMaps(code, from, budget) {
     if (/\/\s*$/.test(code.slice(m.index + m[0].length, end))) continue;
     depth++;
     if (skipDepth === 0 && /\bhorizontal\b(?!\s*=\s*\{\s*false\s*\})/.test(code.slice(m.index, end + 1))) {
-      if (/\.map\(/.test(code.slice(ownFrom, m.index))) mapped = true;
+      if (mapsToList(code.slice(ownFrom, m.index), true)) mapped = true;
       skipDepth = depth;
     }
   }
@@ -1883,8 +2365,9 @@ const rules = [
       if (/^(?:icons?|logos?|brands?)$/i.test(lastWord || "")) return [];
       const hits = [];
       let spent = 0;
+      // .angularGradient and .conicGradient are the SwiftUI shape style forms (#718).
       // CAGradientLayer is UIKit's gradient; its colors come from layer.colors (issue #468).
-      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|SweepGradient|AngularGradient|ConicGradient|EllipticalGradient|ellipticalGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|CAGradientLayer|<gradient\b)/, code)) {
+      for (const m of matches(/(?<!<\/)(?:LinearGradient|linearGradient|RadialGradient|radialGradient|SweepGradient|AngularGradient|angularGradient|ConicGradient|conicGradient|EllipticalGradient|ellipticalGradient|MeshGradient|Brush\.(?:linear|radial|horizontal|vertical|sweep)Gradient|linear-gradient|radial-gradient|conic-gradient|GradientDrawable|CAGradientLayer|<gradient\b)/, code)) {
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
         if (/^\s*(?:import|export\s+\{|from)\b/.test(code.slice(lineStart, m.index))) continue;
         // Only the gradient's own stops count, not whatever follows it.
@@ -1893,20 +2376,23 @@ const rules = [
         if (spent > SCAN_BUDGET) break;
         if ([...hexColors(stops, stack), ...cssFunctionColors(stops), ...flutterColors(stops), ...swiftRgbColors(stops), ...composeColors(stops)].some(isSlopHue) || SLOP_COLOR_NAME.test(stops)) hits.push(m.index);
       }
+      // SwiftUI's shortest gradient (iOS 16+) is a color's .gradient property:
+      // .fill(Color.purple.gradient) or .background(.indigo.gradient) (#559).
+      // The color must be a whole slop name, so .blue.gradient,
+      // Color.accentColor.gradient and Color("Brand").gradient stay quiet.
+      if (/\.swift$/i.test(file)) {
+        for (const m of matches(/(?<![\w.])(?:Color)?\.(?:purple|indigo|violet|pink|magenta|fuchsia)\.gradient\b/, code)) hits.push(m.index);
+      }
       // Tailwind: bg-gradient-to-r from-violet-600 to-fuchsia-500, and v4's bare bg-radial / bg-conic.
+      // The stops may sit in another string of the same cn(...) / clsx(...) call, so the calls are found once
+      // for the whole file and the outermost one that holds the string is taken (#616).
+      let twCalls = null;
+      const twState = { next: 0 };
       for (const m of matches(/["'`][^"'`\n]*\bbg-(?:(?:gradient|linear)-|(?:radial|conic)(?=[-/!\s"'`]))[^"'`\n]*["'`]/, code)) {
-        // The stops may sit in another string of the same cn(...) / clsx(...) call.
         let scope = m[0];
-        const from = Math.max(0, m.index - 400);
-        for (const c of matches(/\b(?:cn|cx|clsx|classnames|classNames|twMerge|twJoin)\s*\(/, code.slice(0, m.index))) {
-          const open = c.index + c[0].length - 1;
-          const close = callEnd(code, open, m.index + m[0].length);
-          // The outermost call that holds the string: a nested clsx(...) keeps the outer stops.
-          if (close > m.index) {
-            scope = code.slice(open, close);
-            break;
-          }
-        }
+        twCalls ??= tailwindCallScopes(code);
+        const call = callHolding(twCalls, m.index, twState);
+        if (call) scope = code.slice(call[0], call[1]);
         // Arbitrary stops carry the color itself: from-[#7c3aed], from-[rgb(...)], from-[hsl(...)].
         const arbitrary = [...scope.matchAll(/\b(?:from|via|to)-\[([^\]]+)\]/g)].map((s) => s[1].replace(/_/g, " ")).join(" ");
         if (/\b(?:from|via|to)-(?:purple|violet|indigo|fuchsia|pink)-\d{2,3}\b/.test(scope) || [...hexColors(arbitrary, stack), ...cssFunctionColors(arbitrary)].some(isSlopHue)) hits.push(m.index);
@@ -1921,15 +2407,75 @@ const rules = [
     stacks: null,
     message: "Gradient-filled text.",
     fix: "Emphasize with weight or size from the type scale, in a solid theme color.",
-    find({ code }) {
+    find({ code, stack }) {
       const hits = [];
-      const re = /<MaskedView|\bShaderMask\s*\(|\.foregroundStyle\(\s*(?:LinearGradient|\.linearGradient)|\.foregroundStyle\([^)]*Gradient|background-clip:\s*text|-webkit-background-clip:\s*text|\bbg-clip-text\b|\bforeground\s*:\s*\(?\s*Paint\(\s*\)(?:\s*\.\.(?!shader\b)\w+\s*=(?:[ \t]*\r?\n\s*(?=\S))?(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?(?:\((?:[^()]|\([^()]*\))*\)(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?)*?)*?\s*\.\.shader\s*=\s*\(?\s*(?:const\s+)?(?:\w+\.)?(?:(?:Linear|Radial|Sweep)Gradient\b|Gradient\.(?:linear|radial|sweep)\b)/;
+      const re = /<MaskedView|\bShaderMask\s*\(|\.foregroundStyle\(\s*(?:LinearGradient|\.linearGradient)|\.foregroundStyle\([^)]*Gradient|background-clip:\s*text|-webkit-background-clip:\s*text|(?<![\w$-])["']?(?:WebkitBackgroundClip|backgroundClip|-webkit-background-clip)["']?\s*:\s*["'`]text["'`]|\bbg-clip-text\b|\bforeground\s*:\s*\(?\s*Paint\(\s*\)(?:\s*\.\.(?!shader\b)\w+\s*=(?:[ \t]*\r?\n\s*(?=\S))?(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?(?:\((?:[^()]|\([^()]*\))*\)(?:[^;\n(),.\s]|[ \t]+(?!\s|\.\.)|\.(?!\.))*?)*?)*?\s*\.\.shader\s*=\s*\(?\s*(?:const\s+)?(?:\w+\.)?(?:(?:Linear|Radial|Sweep)Gradient\b|Gradient\.(?:linear|radial|sweep)\b)/;
       for (const m of matches(re, code)) hits.push(m.index);
+      // Issue #558: a gradient masked by text fills the text with the gradient.
+      const maskBudget = { spent: 0 };
+      for (const m of matches(/\b(?:LinearGradient|RadialGradient|AngularGradient|EllipticalGradient)\s*\(/, code)) {
+        if (maskBudget.spent > SCAN_BUDGET) break;
+        const open = m.index + m[0].length - 1;
+        const close = callEnd(code, open, open, maskBudget);
+        if (close <= open || code[close - 1] !== ")") continue;
+        let i = close;
+        while (/\s/.test(code[i])) i++;
+        if (code.slice(i, i + 5) !== ".mask") continue;
+        i += 5;
+        while (/\s/.test(code[i])) i++;
+        if (code[i] === "{") {
+          let j = i + 1;
+          while (/\s/.test(code[j])) j++;
+          if (code.slice(j, j + 5) === "Text(") hits.push(m.index);
+          continue;
+        }
+        if (code[i] !== "(") continue;
+        const maskClose = callEnd(code, i, i, maskBudget);
+        if (maskClose <= i || code[maskClose - 1] !== ")") continue;
+        let j = i + 1;
+        while (/\s/.test(code[j])) j++;
+        if (code.slice(j, j + 5) === "Text(") {
+          hits.push(m.index);
+          continue;
+        }
+        // Trailing closure with arguments: .mask(alignment: .center) { Text(...) }.
+        let k = maskClose;
+        while (/\s/.test(code[k])) k++;
+        if (code[k] !== "{") continue;
+        k++;
+        while (/\s/.test(code[k])) k++;
+        if (code.slice(k, k + 5) === "Text(") hits.push(m.index);
+      }
       // Compose: only a brush passed to TextStyle/SpanStyle is gradient text.
       // Modifier.background(brush = ...) and Modifier.border(..., brush = ...)
       // are plain gradient surfaces, not text, so they stay with slop-gradient.
+      const isTextBrush = textBrushes(code);
       for (const m of matches(/brush\s*=\s*Brush\.\w+Gradient/, code)) {
-        if (isTextBrush(code, m.index)) hits.push(m.index);
+        if (isTextBrush(m.index)) hits.push(m.index);
+      }
+      // Android Views (#623): a gradient shader set on a TextView's paint,
+      // titleView.paint.shader = LinearGradient(...). A custom View's own
+      // paint.shader (no receiver, or this.) draws a surface, not text.
+      if (stack === "kotlin") {
+        for (const m of matches(/(?<![\w$@]|\.\s*)(?:\w+(?:\?|!!)?\s*\.\s*)*?(?!this\b)\w+(?:\?|!!)?\s*\.\s*paint\s*\.\s*shader\s*=\s*(?:\w+\.)*(?:Linear|Radial|Sweep)Gradient\s*\(/, code)) hits.push(m.index);
+      }
+      // Issue #577: a gradient brush kept in a val (often inside remember { }) and passed by name.
+      const gradientVals = [...matches(/\bval\s+(\w+)(?:\s*:\s*[^=\n]{1,100})?\s*=\s*(?:remember\s*\{\s*)?Brush\.\w+Gradient\b/, code)];
+      const declared = new Map();
+      let next = 0;
+      let spent = 0;
+      const isNamedTextBrush = textBrushes(code);
+      for (const m of matches(/brush\s*=\s*(\w+)(?![\w.(])/, code)) {
+        for (; next < gradientVals.length && gradientVals[next].index < m.index; next++) {
+          const name = gradientVals[next][1];
+          declared.set(name, (declared.get(name) ?? 0) + 1);
+        }
+        const count = declared.get(m[1]);
+        if (!count) continue;
+        spent += count * code.length;
+        if (spent > SCAN_BUDGET) break;
+        const variableAt = m.index + m[0].lastIndexOf(m[1]);
+        if (isNamedTextBrush(m.index) && hasGradientBindingAt(code, m[1], variableAt)) hits.push(m.index);
       }
       return hits;
     },
@@ -1944,10 +2490,11 @@ const rules = [
     find({ code, stack, file }) {
       const re = stack === "xml"
         ? /#(?:[fF]{2})?(?:6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC])\b/
-        : /seedColor:\s*Colors\.deepPurple|0x[fF]{2}(?:6650[aA]4|[dD]0[bB][cC][fF][fF]|6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC])\b|#(?:6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC]|0[aA]7[eE][aA]4|646[cC][fF]{2}|535[bB][fF]2)\b|<HelloWave\b|<ParallaxScrollView\b|<(?:NuxtWelcome|nuxt-welcome)(?![\w-])|--color-theme-1\s*:\s*#[fF]{2}3[eE]00\b|Get started by editing|To get started, edit the|src\s*=\s*["']\/(?:next|vercel)\.svg["']|App-logo-spin|Edit\s*<code>\s*src\/App\.js\s*<\/code>\s*and save to reload/;
+        : /seedColor:\s*Colors\.deepPurple|0x[fF]{2}(?:6650[aA]4|[dD]0[bB][cC][fF][fF]|6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC])\b|#(?:6200[eE][eE]|3700[bB]3|[bB][bB]86[fF][cC]|0[aA]7[eE][aA]4|646[cC][fF]{2}|535[bB][fF]2|[aA][aA]3[bB][fF]{2})\b|<HelloWave\b|<ParallaxScrollView\b|<(?:NuxtWelcome|nuxt-welcome)(?![\w-])|--color-theme-1\s*:\s*#[fF]{2}3[eE]00\b|Get started by editing|To get started, edit the|src\s*=\s*["']\/(?:next|vercel)\.svg["']|App-logo-spin|Edit\s*<code>\s*src\/App\.js\s*<\/code>\s*and save to reload|Edit\s*<code>\s*src\/[^<]+\s*<\/code>\s*and save to test\s*<code>\s*HMR\s*<\/code>/;
       // <NuxtWelcome> is Nuxt's starter screen and --color-theme-1: #ff3e00 is
       // SvelteKit's demo theme (#397); #ff3e00 alone is Svelte's brand orange.
-      // #646cff / #535bf2 are create-vite's starter link and hover colors,
+      // #646cff / #535bf2 were create-vite's starter link and hover colors, and
+      // #aa3bff is the accent its 2026 templates set instead (vitejs/vite#21432),
       // #61dafb is Create React App's (App.css), fine in a React logo file.
       // One finding per file, like drawer-nav: the default tint and the
       // starter-screen components are the same leftover.
@@ -1999,6 +2546,18 @@ const rules = [
       // size, weight and similar tokens (--font-size-base: 16px) (#477).
       for (const m of matches(/(?<![\w-])--font-(?!family\s*:)(?![\w-]*?\b(?:size|weight|style|leading|line|spacing|scale|variant|stretch)\b[\w-]*\s*:)[\w-]*\s*:\s*(?![\d.])("[^"\n]*"|'[^'\n]*'|[^,;{}"'<>]*)/, code)) add(m[1].replace(/!\s*important\s*$/i, "").replace(/\s+/g, " "), m.index);
       for (const m of matches(/\bfontFamily\s*:\s*\[?\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)/, code)) add((m[1] ?? m[2] ?? m[3]).split(",")[0], m.index);
+      // Tailwind v3 keeps the families in an object: fontFamily: { sans: ["Inter",
+      // ...defaultTheme.fontFamily.sans] }. The first family of each top-level key
+      // counts, as --font-sans does in v4. A nested { fontFeatureSettings } is
+      // not a key of its own (#564). The key may be quoted: "fontFamily": { ... }.
+      let objectEnd = 0;
+      for (const m of matches(/(?<![\w$])(["']?)fontFamily\1\s*:\s*\{/, code)) {
+        if (m.index < objectEnd) continue;
+        const open = m.index + m[0].length - 1;
+        objectEnd = closeOf(code, open);
+        const body = topLevelOnly(code.slice(open + 1, objectEnd - 1));
+        for (const k of body.matchAll(/(?<![\w$.-])(["']?)[\w$-]+\1\s*:\s*(?:\[\s*)*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)/g)) add((k[2] ?? k[3] ?? k[4]).split(",")[0], open + 1 + k.index);
+      }
       return inter.length && !others.size ? [Math.min(...inter)] : [];
     },
   },
@@ -2013,7 +2572,9 @@ const rules = [
       const hits = [];
       // text-shadow is layered like box-shadow (#200); textShadowColor is React
       // Native's text glow (#201); a filter drop-shadow() is one shadow (#199).
-      for (const m of matches(/\.shadow\(\s*color:\s*((?:[^,()]|\((?:[^()]|\([^()]*\))*\))+)|(?:shadowColor|textShadowColor)\s*[:=]\s*["']?((?:[^"',;\n}()]|\((?:[^()\n]|\([^()\n]*\))*\))+)|(?:ambientColor|spotColor)\s*=\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)|\b(?:BoxShadow|Shadow)\(\s*color:\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)|(?:box|text)-shadow:\s*((?:[^;\n]|(?<=,[ \t\r]*)\n)+)|\bshadow-((?:purple|violet|indigo|pink|fuchsia|blue|cyan|teal|sky)-\d{2,3})\b|\bshadow-\[([^\]\n]+)\]|\bdrop-shadow\(((?:[^()\n]|\([^()\n]*\))*)\)|\b(?:box|text)Shadow\s*:\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)/, code)) {
+      for (const m of matches(/\.shadow\(\s*color:\s*((?:[^,()]|\((?:[^()]|\([^()]*\))*\))+)|(?:shadowColor|textShadowColor)\s*[:=]\s*["']?((?:[^"',;\n}()]|\((?:[^()\n]|\([^()\n]*\))*\))+)|(?:ambientColor|spotColor)\s*=\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)|\b(?:BoxShadow|Shadow)\(\s*color:\s*((?:[^,()\n]|\((?:[^()\n]|\([^()\n]*\))*\))+)|(?:box|text)-shadow:\s*((?:[^;\n]|(?<=,[ \t\r]*)\n)+)|\bshadow-((?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b|\bshadow-\[([^\]\n]+)\]|\bdrop-shadow\(((?:[^()\n]|\([^()\n]*\))*)\)|\b(?:box|text)Shadow\s*:\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)/, code)) {
+        // Every chromatic Tailwind palette is a colored shadow; the grays never match (#708).
+        if (m[6]) { hits.push(m.index); continue; }
         const raw = m.slice(1).find(Boolean) || "";
         const layers = m[5] || m[7] || m[9] || m[10] || m[11] ? glowLayers(raw.replace(/_/g, " "), stack) : raw ? [raw] : [];
         if (layers.some((value) => isGlowValue(value, stack))) hits.push(m.index);
@@ -2032,23 +2593,39 @@ const rules = [
       const hits = [];
       const small = (n) => n >= 3 && n <= 12;
       if (stack === "js" || stack === "web") {
-        for (const m of matches(/\bwidth:\s*(\d{1,2})\b/, code)) {
-          const n = +m[1];
-          if (!small(n)) continue;
-          const around = code.slice(Math.max(0, m.index - 120), m.index + 160);
-          const radius = /borderRadius:\s*(\d+)/.exec(around);
-          if (new RegExp(`height:\\s*${n}\\b`).test(around) && radius && +radius[1] >= n / 2) hits.push(m.index);
+        // JS style / MUI sx / Vue :style: bare numbers and quoted lengths (issue #578).
+        const jsNum = "(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
+        const jsDimTok = `(?:["'\`](${jsNum})(px|rem)?["'\`]|(${jsNum}))`;
+        const jsRadTok = `(?:["'\`](${jsNum})(px|rem|%)["'\`]|(${jsNum}))`;
+        const jsPx = (n, unit) => (unit === "rem" ? n * 16 : n);
+        const parseJsDim = (m) => (m ? jsPx(+(m[1] || m[3]), (m[2] || "").toLowerCase()) : NaN);
+        const jsRound = (m, w) => {
+          if (!m) return false;
+          const n = +(m[1] || m[3]);
+          const unit = (m[2] || "").toLowerCase();
+          return unit === "%" ? n >= 50 : jsPx(n, unit) >= w / 2;
+        };
+        const heightRe = new RegExp(`\\bheight\\s*:\\s*${jsDimTok}`, "gi");
+        const radiusRe = new RegExp(`\\bborderRadius\\s*:\\s*${jsRadTok}`, "i");
+        for (const m of matches(new RegExp(`\\bwidth\\s*:\\s*${jsDimTok}`, "g"), code)) {
+          const w = parseJsDim(m);
+          if (!small(w)) continue;
+          const around = code.slice(Math.max(0, m.index - 120), m.index + 200);
+          if (!jsRound(radiusRe.exec(around), w)) continue;
+          if ([...around.matchAll(heightRe)].some((h) => parseJsDim(h) === w)) hits.push(m.index);
         }
         for (const m of matches(/["'`][^"'`\n]*\b(?:[wh]|size)-(?:1|1\.5|2|2\.5|3)\b[^"'`\n]*["'`]/, code)) {
           const dim = "(?:1|1\\.5|2|2\\.5|3)\\b";
           const both = new RegExp(`\\bw-${dim}`).test(m[0]) && new RegExp(`\\bh-${dim}`).test(m[0]);
+          // A spinner is small and round too, but it is a loading indicator, not a status dot.
+          if (/\banimate-spin\b/.test(m[0])) continue;
           if (/\brounded-full\b/.test(m[0]) && (both || new RegExp(`\\bsize-${dim}`).test(m[0]))) hits.push(m.index);
         }
         // Arbitrary Tailwind sizes: w-[6px] h-[6px] and size-[8px] with rounded-full.
         // The lookbehind keeps min-w-[8px] and max-h-[8px] from supplying a dimension.
         const tailwindSize = (name) => new RegExp(`(?<![-\\w])${name}-\\[(\\d+(?:\\.\\d+)?)px\\]`);
         for (const m of matches(/["'`][^"'`\n]*\b(?:[wh]|size)-\[\d+(?:\.\d+)?px\][^"'`\n]*["'`]/, code)) {
-          if (!/\brounded-full\b/.test(m[0])) continue;
+          if (!/\brounded-full\b/.test(m[0]) || /\banimate-spin\b/.test(m[0])) continue;
           const w = tailwindSize("w").exec(m[0]);
           const h = tailwindSize("h").exec(m[0]);
           const s = tailwindSize("size").exec(m[0]);
@@ -2057,7 +2634,8 @@ const rules = [
           if (small(width) && width === height) hits.push(m.index);
         }
       }
-      if (stack === "css" || stack === "web") {
+      const hasCssTemplates = stack === "js" && code.includes("`") && /\b(?:css|styled)\b/.test(code);
+      if (stack === "css" || stack === "web" || hasCssTemplates) {
         // Plain CSS declarations in one rule or one inline style attribute.
         // Resolve overrides by source order and !important before measuring, so
         // min-/max- prefixes and nested rules cannot supply a dimension or radius.
@@ -2084,22 +2662,22 @@ const rules = [
           if (!p || p.unit === "%") return NaN;
           return px(p.n, p.unit);
         };
-        const scope = (index) => {
-          const open = code.lastIndexOf("{", index);
-          if (open === -1 || code.lastIndexOf("}", index) > open) {
-            const a = code.lastIndexOf("style=", index);
+        const scope = (css, index, seen) => {
+          const open = css.lastIndexOf("{", index);
+          if (open === -1 || css.lastIndexOf("}", index) > open) {
+            const a = css.lastIndexOf("style=", index);
             if (a === -1) return null;
-            const q = code[a + 6];
+            const q = css[a + 6];
             if (q !== '"' && q !== "'") return null;
-            const to = code.indexOf(q, a + 7);
+            const to = css.indexOf(q, a + 7);
             if (to === -1 || to < index) return null;
-            return { text: code.slice(a + 7, to), key: "s" + a };
+            return { text: css.slice(a + 7, to), key: "s" + a };
           }
           const key = "b" + open;
           if (seen.has(key)) return { key };
           let stop = open + 1;
-          while (stop < code.length && code[stop] !== "{" && code[stop] !== "}") stop++;
-          return { text: code.slice(open + 1, stop), key };
+          while (stop < css.length && css[stop] !== "{" && css[stop] !== "}") stop++;
+          return { text: css.slice(open + 1, stop), key };
         };
         const round = (d, w) => {
           if (!d) return false;
@@ -2117,16 +2695,57 @@ const rules = [
             });
           });
         };
-        const seen = new Set();
         const widthRx = new RegExp(`(?:^|[;{"'])\\s*(?<![-\\w])width\\s*:\\s*[^;}]+`, "gi");
-        for (const m of matches(widthRx, code)) {
-          const r = scope(m.index);
-          if (!r || seen.has(r.key)) continue;
-          seen.add(r.key);
-          const w = measure(effective(r.text, "width"));
-          if (!small(w)) continue;
-          if (measure(effective(r.text, "height")) !== w) continue;
-          if (round(effective(r.text, "border-radius"), w)) hits.push(m.index + m[0].search(/width/i));
+        const scanCss = (css, offset) => {
+          const seen = new Set();
+          for (const m of matches(widthRx, css)) {
+            const r = scope(css, m.index, seen);
+            if (!r || seen.has(r.key)) continue;
+            seen.add(r.key);
+            const w = measure(effective(r.text, "width"));
+            if (!small(w)) continue;
+            if (measure(effective(r.text, "height")) !== w) continue;
+            if (round(effective(r.text, "border-radius"), w)) hits.push(offset + m.index + m[0].search(/width/i));
+          }
+        };
+        if (stack === "css" || stack === "web") {
+          scanCss(code, 0);
+        } else {
+          // styled-components and Emotion tagged templates form a CSS rule (issue #621).
+          const templateTag = /(?<![\w$.])(?:css|styled(?:\.[\w$]+|\s*\([^()\n]*\)))(?=[\s<]|$)/;
+          const scanTaggedCss = (from, to, depth) => {
+            const delimiters = /["'`/]/g;
+            delimiters.lastIndex = from;
+            let token;
+            while ((token = delimiters.exec(code)) && token.index < to) {
+              const start = token.index;
+              if (token[0] !== "`") {
+                const lineEnd = code.indexOf("\n", start);
+                const stop = token[0] === "/" || lineEnd === -1 || lineEnd > to ? to : lineEnd;
+                const end = token[0] === "/" && isRegexStart(code, start)
+                  ? skipRegex(code, start)
+                  : skipExpressionLiteral(code, start, stop);
+                if (end > start) delimiters.lastIndex = end;
+                continue;
+              }
+              const template = readCssTemplate(code, start + 1, to);
+              if (!template) break;
+              delimiters.lastIndex = template.end;
+              const prefix = code.slice(Math.max(from, start - 256), start);
+              const tagged = [...matches(templateTag, prefix)].some((m) => {
+                const suffix = prefix.slice(m.index + m[0].length).trimEnd();
+                return !suffix || (suffix.startsWith("<") && !topLevelOnly(suffix).includes(";") &&
+                  skipTypeArguments(suffix, 0) === suffix.length);
+              });
+              if (!tagged) continue;
+              scanCss(`{${template.text}}`, start);
+              // Conditional css fragments are rules of their own. Keep their source offsets.
+              if (depth < 8) {
+                for (const [open, close] of template.interpolations) scanTaggedCss(open, close, depth + 1);
+              }
+            }
+          };
+          scanTaggedCss(0, code.length, 0);
         }
       }
       if (stack === "swift") {
@@ -2147,6 +2766,24 @@ const rules = [
           const w = /width:\s*(\d+(?:\.\d+)?)/.exec(around);
           if (w && small(+w[1])) hits.push(m.index);
         }
+        if (code.includes("CircleAvatar")) {
+          // Small CircleAvatar with no image or child draws the same status dot (issue #560).
+          const dart = maskStrings(code, "dart");
+          const radiusArg = /\s*radius\s*:\s*/y;
+          const avatarContent = /\s*(?:backgroundImage|foregroundImage|child)\s*:\s*/y;
+          let spent = 0;
+          for (const m of matches(/\bCircleAvatar\s*\(/, dart)) {
+            if (spent > SCAN_BUDGET) break;
+            const open = m.index + m[0].length - 1;
+            const close = closeIndex(dart, open);
+            spent += (close >= 0 ? close : dart.length) - open;
+            if (close < 0) continue;
+            const r = namedCallArgument(dart, open + 1, close - 1, radiusArg).trim();
+            if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(r) || !small(+r * 2)) continue;
+            if (namedCallArgument(dart, open + 1, close - 1, avatarContent).trim()) continue;
+            hits.push(m.index);
+          }
+        }
       }
       return hits;
     },
@@ -2155,7 +2792,7 @@ const rules = [
     id: "nested-cards",
     family: "looks-generated",
     severity: "noticeable",
-    stacks: ["js", "kotlin", "dart", "web"],
+    stacks: ["js", "kotlin", "dart", "web", "xml"],
     message: "A card inside a card.",
     fix: "Keep one container level. Group inner content with spacing, a divider, or a list section instead.",
     find({ code: source, stack }) {
@@ -2188,6 +2825,16 @@ const rules = [
           const attributes = code.slice(m.index + m[0].length, end);
           if (/\/\s*$/.test(attributes) || !isClassCard(m[1], attributes)) continue;
           if (containsNestedTag(code, end + 1, m[1], isClassCard)) hits.push(m.index);
+        }
+      } else if (stack === "xml") {
+        // Android View cards: MaterialCardView and CardView, bare or fully qualified (#561).
+        const isViewCard = (name) => /(?:^|\.)(?:MaterialCardView|CardView)$/.test(name);
+        for (const m of matches(/<((?:[A-Za-z]\w*\.)*(?:MaterialCardView|CardView))(?=[\s/>])/, code)) {
+          if (budget.spent > SCAN_BUDGET) break;
+          const end = budgetedTagEnd(code, m.index + m[0].length, budget);
+          if (end === -1) continue;
+          if (/\/\s*$/.test(code.slice(m.index + m[0].length, end))) continue;
+          if (containsNestedTag(code, end + 1, m[1], isViewCard)) hits.push(m.index);
         }
       } else {
         // Flutter's Material 3 named constructors Card.filled( and Card.outlined( are cards too (#356).
@@ -2262,7 +2909,11 @@ const rules = [
       // Check the complete string literal so a quoted symbol is only flagged
       // when the literal is exactly that symbol; substrings and apostrophes
       // inside longer text stay quiet.
-      const symbol = /^(?:sparkles?(?:\.[a-z0-9._-]+)?|wand\.and\.(?:stars|sparkles)(?:\.[a-z0-9._-]+)?|[a-z0-9-]+:sparkles?|i-[a-z0-9-]+-sparkles?|wand-magic-sparkles)$/;
+      // An Iconify name may carry a style word before or after it, and a size: "ph:sparkle-fill",
+      // "heroicons:sparkles-20-solid", "ic:outline-auto-awesome" (#652).
+      const iconifyStyle = "(?:baseline|solid|outline|outlined|fill|filled|bold|duotone|light|thin|line|sharp|round|rounded|twotone)";
+      const iconifyName = `(?:${iconifyStyle}-)?(?:sparkles?|wand-sparkles|auto-awesome)(?:-\\d+)?(?:-${iconifyStyle})?`;
+      const symbol = new RegExp(`^(?:sparkles?(?:\\.[a-z0-9._-]+)?|wand\\.and\\.(?:stars|sparkles)(?:\\.[a-z0-9._-]+)?|[a-z0-9-]+:${iconifyName}|i-[a-z0-9-]+-${iconifyName}|wand-magic-sparkles)$`);
       // Fluent UI names its sparkle SparkleRegular, SparkleFilled, or sized like Sparkle24Regular (#324).
       // Material Design Icons (@mdi/font, @mdi/js, Vuetify, MaterialCommunityIcons) call it
       // creation (#357). That is an ordinary word, so only mdi-creation, mdiCreation and an
@@ -2276,8 +2927,13 @@ const rules = [
       // as with mdi. A React import from "ionicons/icons" names the camelCase variants.
       const ionicons = /(?<![\w:-])(\[(?:name|icon)\]|(?:name|icon))(?![\w:-])\s*=\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\{[^{}]*\})/;
       const ioniconsImport = /\bimport\s*\{([^}]*)\}\s*from\s*["']ionicons\/icons["']/;
-      const re = /\bauto_awesome\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b|\bWand2(?:Icon)?\b|\bStarsIcon\b|\bLucideStars\b|\bAutoFix(?:High|Normal|Off)(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoFix(?:High|Normal|Off)\b|(?<!\b(?:const|let|var|final)\s+)\bauto_fix_(?:high|normal|off)\b(?!\??\s*(?::|=(?!=)))/;
+      const re = /\bauto_awesome(?:_(?:rounded|outlined|sharp))?\b|\bAutoAwesome(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bSparkles\b|\bSparklesIcon\b|\bSparkle\b|\bSparkleIcon\b|\bSparkles?FillIcon\b|\bSparks(?:Solid)?\b|\bIconSparkles\b|\bWandSparkles\b|\bWandSparklesIcon\b|✨|\b(?:Hi(?:Outline|Mini)?|Lu|Tb|Pi|Ph|Bs|Io|Ri)Sparkles?(?:Fill|Line|Outline|Sharp|Bold|Duotone|Light|Thin)?\b|\bRiSparkling(?:2)?(?:Fill|Line)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoAwesome\b|\bfa(?:WandMagic)?Sparkles\b|(?<![\w-])fa-(?:wand-magic-)?sparkles(?![\w-])|(?<![\w-])ph-sparkle(?![\w-])|(?<![\w-])ri-sparkling(?:-2)?-(?:line|fill)(?![\w-])|\bBsStars\b|(?<![\w-])bi-stars(?![\w-])|\bSparkle(?:\d{2})?(?:Regular|Filled)\b|\bWand2(?:Icon)?\b|\bStarsIcon\b|\bLucideStars\b|\bAutoFix(?:High|Normal|Off)(?:Outlined|Rounded|Sharp|TwoTone)?(?:Icon)?\b|\bMd(?:Outline|Round|Sharp|TwoTone)?AutoFix(?:High|Normal|Off)\b|(?<!\b(?:const|let|var|final)\s+)\bauto_fix_(?:high|normal|off)(?:_(?:rounded|outlined|sharp))?\b(?!\??\s*(?::|=(?!=)))/;
+      // Flutter's Icons has each one in _rounded, _outlined and _sharp too (#727).
       const hits = [...matches(re, code)].map((m) => m.index);
+      // Android Studio names the drawable ic_auto_awesome_24 or baseline_auto_awesome_24, where \b
+      // does not match, so these names count only as a drawable reference (#572).
+      const drawable = /(?<=@drawable\/|\bR\.drawable\.)(?:ic_)?(?:(?:baseline|outline|round|sharp|twotone)_)?auto_(?:awesome|fix_(?:high|normal|off))(?:_\d+)?\b/;
+      for (const m of matches(drawable, code)) if (!hits.includes(m.index)) hits.push(m.index);
       // Lucide's Stars is an alias of Sparkles (#408), but "Stars" is also a plain word and a
       // common rating component. It counts in a Lucide import, and as a <Stars> tag only in a
       // file that imports it from Lucide.
@@ -2335,9 +2991,9 @@ const rules = [
     family: "looks-generated",
     severity: "minor",
     stacks: ["js", "web"],
-    message: "Lucide's generic feature icons (Zap, Rocket, Shield...) at the default stroke (first import in this file).",
+    message: "Lucide's generic feature icons (Zap, Rocket, Shield...) at the default stroke (first use in this file).",
     fix: "Pick icons that name the action, not the mood. If the set should stay, give it a house style (stroke width, size) instead of the defaults. If the stroke is already set globally on .lucide in CSS, add default-lucide to ignoreRules in .unslop-anything/config.json.",
-    find({ code }) {
+    find({ code, stack }) {
       // Reported once per file, like transition-all: the tell is a grid of
       // three or more stock feature icons, not one icon. Sparkles is left
       // to sparkle-icon. A name counts only as a whole name, with Lucide's
@@ -2346,26 +3002,48 @@ const rules = [
       // nothing about the Lucide icons, so those tags are blanked first.
       // An attribute expression holding JSX (children={<Zap ... />}) is
       // kept, since the icons inside it carry their own stroke.
-      let strokes = code;
+      // The tag reads share SCAN_BUDGET, and the blanked ranges are marked
+      // first and applied in one pass, so many tags stay linear (#613).
       const plainSvg = /<(?:svg|g|path|circle|rect|line|polyline|polygon|ellipse|use|image|text|tspan|textPath|symbol|marker|defs|clipPath|mask|pattern)(?=[\s/>])/;
+      const budget = { spent: 0 };
+      let blanked = null;
       for (const m of matches(plainSvg, code)) {
+        if (budget.spent > SCAN_BUDGET) break;
         let kept = [];
         const keep = (open, close) => {
           if (/<[A-Za-z]/.test(code.slice(open, close))) kept.push([open, close]);
         };
         let end = jsxTagEnd(code, m.index + 1, keep);
+        budget.spent += (end === -1 ? code.length : end) - m.index;
         if (end === -1) {
           kept = [];
-          end = tagEnd(code, m.index + 1, keep);
+          end = budgetedTagEnd(code, m.index + 1, budget, keep);
         }
-        if (end === -1) continue;
-        let blank = " ".repeat(end - m.index);
-        for (const [open, close] of kept) {
-          blank = blank.slice(0, open - m.index) + code.slice(open, close) + blank.slice(close - m.index);
+        // No ">" is left in the file, so no later tag closes either.
+        if (end === -1) break;
+        // A later tag overrides an earlier one where they overlap, as when
+        // each tag was blanked in turn: 1 is blanked, 0 is kept.
+        blanked ??= new Uint8Array(code.length);
+        blanked.fill(1, m.index, end);
+        for (const [open, close] of kept) blanked.fill(0, open, close);
+      }
+      let strokes = code;
+      if (blanked) {
+        const parts = [];
+        let last = 0;
+        for (let i = 0; i < code.length; i++) {
+          if (!blanked[i]) continue;
+          let j = i;
+          while (j < code.length && blanked[j]) j++;
+          parts.push(code.slice(last, i), " ".repeat(j - i));
+          last = i = j;
         }
-        strokes = strokes.slice(0, m.index) + blank + strokes.slice(end);
+        parts.push(code.slice(last));
+        strokes = parts.join("");
       }
       if (/(?<![\w-])(?:strokeWidth|stroke-width|absoluteStrokeWidth)(?![\w-])/.test(strokes)) return [];
+      // Nuxt UI and Iconify name the same icons as strings: "i-lucide-zap", "lucide:shield-check" (#653).
+      const iconify = /^(?:i-lucide-|lucide:)(zap|rocket|shield|shield-check|trending-up|target|award|layers|cpu)$/;
       const feature = /^(?:Lucide)?(Zap|Rocket|Shield|ShieldCheck|TrendingUp|Target|Award|Layers|Cpu)(?:Icon)?$/;
       const re = /\bimport\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](?:lucide-(?:react|react-native|vue-next|svelte|angular|preact|solid)|@lucide\/(?:vue|svelte|astro))["']/;
       const names = new Set();
@@ -2378,6 +3056,12 @@ const rules = [
           if (base) names.add(base);
         }
       }
+      for (const literal of stringLiterals(code, stack)) {
+        const name = iconify.exec(literal.contents)?.[1];
+        if (!name) continue;
+        names.add(name.replace(/(?:^|-)([a-z])/g, (_, c) => c.toUpperCase()));
+        if (first === -1 || literal.start < first) first = literal.start;
+      }
       return names.size >= 3 ? [first] : [];
     },
   },
@@ -2388,7 +3072,7 @@ const rules = [
     stacks: ["swift", "kotlin", "dart", "js", "web", "xml"],
     message: "Emoji in interface text, often standing in for an icon.",
     fix: "Use the platform icon set (SF Symbols, Material Symbols) with an accessibility label, or drop it.",
-    find({ code }) {
+    find({ code, stack }) {
       // Only emoji sitting beside a word, as in "🚀 Fast" or "Video 📺". Emoji
       // pickers, reactions and user content are left alone.
       // A number or an interpolated value counts as the label too when a word
@@ -2402,8 +3086,10 @@ const rules = [
       const hits = [];
       for (const m of matches(re, code)) {
         if ((m[1] || m[2]) === "✨") continue; // reported by sparkle-icon
+        // Native and multiline log messages are not visible copy (issue #636).
+        if (insideLogCall(code, m.index, stack)) continue;
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
-        if (/\b(?:console|logger|log|Timber)\.\w+\s*\(|new Response\s*\(|throw\s+(?:new\s+)?[\w$]+(?:\.[\w$]+)*\s*\(/.test(code.slice(lineStart, m.index))) continue;
+        if (/new Response\s*\(/.test(code.slice(lineStart, m.index))) continue;
         hits.push(m.index);
       }
       return hits;
@@ -2421,7 +3107,8 @@ const rules = [
       if (stack === "js" && /ScrollView/.test(code)) {
         const budget = { spent: 0 };
         code = blankLiterals(code, stack);
-        for (const m of matches(/(?<![\w.])<(?:Animated\.)?ScrollView\b/, code)) {
+        // KeyboardAwareScrollView from either keyboard package renders every row too (issue #620).
+        for (const m of matches(/(?<![\w.])<(?:Animated\.)?(?:KeyboardAware)?ScrollView\b/, code)) {
           if (budget.spent > SCAN_BUDGET) break;
           const openEnd = budgetedTagEnd(code, m.index + m[0].length, budget);
           if (openEnd === -1) continue;
@@ -2434,12 +3121,28 @@ const rules = [
       }
       let spent = 0;
       if (stack === "swift") {
-        for (const m of matches(/\bScrollView\b[^{\n]*\{\s*VStack\b/, code)) {
+        // A ForEach straight inside ScrollView lays out in an implicit stack (issue #555).
+        // A head runs to the first `{` or newline, and every `ScrollView` before that stop gets the same
+        // answer, so the search resumes at the stop instead of rereading the line from each one (#611).
+        const head = /\bScrollView\b/g;
+        const stop = /[{\n]/g;
+        const body = /\{\s*(VStack|ForEach)\b/y;
+        for (let h; (h = head.exec(code)); ) {
           if (spent > SCAN_BUDGET) break;
-          const open = code.indexOf("{", m.index);
+          stop.lastIndex = head.lastIndex;
+          const s = stop.exec(code);
+          if (!s) break;
+          head.lastIndex = s.index;
+          if (s[0] !== "{") continue;
+          body.lastIndex = s.index;
+          const b = body.exec(code);
+          if (!b) continue;
+          head.lastIndex = body.lastIndex;
+          if (b[1] === "ForEach" && /\.horizontal\b/.test(code.slice(h.index, body.lastIndex))) continue;
+          const open = s.index;
           const close = closeOf(code, open);
           spent += close - open;
-          if (/\bForEach\b/.test(code.slice(open, close))) hits.push(m.index);
+          if (/\bForEach\b/.test(code.slice(open, close))) hits.push(h.index);
         }
       }
       if (stack === "kotlin") {
@@ -2476,7 +3179,7 @@ const rules = [
             }
           }
           // List.generate( builds every row up front just like .map( (issue #470).
-          if (/children:/.test(body) && /\.map\(|\bList\.generate\(|(?:[\[,]|\belse)\s*for\s*\(/.test(body)) hits.push(m.index);
+          if (/children:/.test(body) && (mapsToList(body) || /\bList\.generate\(|(?:[\[,]|\belse)\s*for\s*\(/.test(body))) hits.push(m.index);
         }
       }
       return hits;
@@ -2486,7 +3189,7 @@ const rules = [
     id: "fixed-text-size",
     family: "accessibility",
     severity: "noticeable",
-    stacks: ["swift", "js", "dart", "xml"],
+    stacks: ["swift", "js", "dart", "xml", "kotlin"],
     message: "Text that ignores the user's text size setting.",
     fix: "Use platform text styles (.body, MaterialTheme.typography, textTheme) or scale custom sizes (relativeTo:, UIFontMetrics, sp). Then check the screen at the largest size.",
     find({ code, stack }) {
@@ -2497,6 +3200,45 @@ const rules = [
           // Issue #459: italic and monospaced system fonts take a fixed size too.
           for (const m of matches(/UIFont\.(?:systemFont|boldSystemFont|italicSystemFont|monospacedSystemFont|monospacedDigitSystemFont)\(\s*ofSize:|UIFont\(\s*name:/, code)) hits.push(m.index);
         }
+        // Issue #579: SwiftUI pin/cap of Dynamic Type at the default size or below.
+        // `.dynamicTypeSize(.large)` pins; `...DynamicTypeSize.large` caps like maxScaleFactor: 1.0.
+        // A cap above `.large` (e.g. accessibility2) still lets text grow and stays quiet.
+        const DYN_RANK = {
+          xSmall: 0, small: 1, medium: 2, large: 3,
+          xLarge: 4, xxLarge: 5, xxxLarge: 6,
+          accessibility1: 7, accessibility2: 8, accessibility3: 9,
+          accessibility4: 10, accessibility5: 11,
+        };
+        const dynSize = "(?:DynamicTypeSize\\s*\\.\\s*|\\.)(xSmall|small|medium|large|xLarge|xxLarge|xxxLarge|accessibility[1-5])\\b";
+        const previews = [];
+        const preview = /#Preview\b[^{\n]{0,200}\{|:\s*PreviewProvider\b[^{\n]{0,200}\{/g;
+        for (let p; (p = preview.exec(code)); ) {
+          const end = closeOf(code, p.index + p[0].length - 1);
+          previews.push([p.index, end]);
+          preview.lastIndex = end;
+        }
+        const inPreview = (i) => previews.some(([a, b]) => i > a && i < b);
+        for (const m of matches(/\.dynamicTypeSize\s*\(([^()\n]{0,200})\)/, code)) {
+          if (inPreview(m.index)) continue;
+          const args = m[1].trim();
+          const rangeOp = /\.\.\.|\.\.</.exec(args);
+          if (!rangeOp) {
+            if (new RegExp(`^${dynSize}$`).test(args)) hits.push(m.index);
+            continue;
+          }
+          const after = args.slice(rangeOp.index + rangeOp[0].length).trim();
+          const upper = new RegExp(`^${dynSize}$`).exec(after);
+          if (!upper) continue; // `Lower...` with no upper still allows growth.
+          const rank = DYN_RANK[upper[1]];
+          const effective = rangeOp[0] === "..<" ? rank - 1 : rank;
+          if (effective <= DYN_RANK.large) hits.push(m.index);
+        }
+        // Older spellings of the same pin: `.environment(\.sizeCategory, .large)` and
+        // `.environment(\.dynamicTypeSize, .large)`.
+        for (const m of matches(
+          /\.environment\s*\(\s*\\\.sizeCategory\s*,\s*(?:ContentSizeCategory\s*\.\s*|\.)(?:extraSmall|small|medium|large|extraLarge|extraExtraLarge|extraExtraExtraLarge|accessibilityMedium|accessibilityLarge|accessibilityExtraLarge|accessibilityExtraExtraLarge|accessibilityExtraExtraExtraLarge)\s*\)|\.environment\s*\(\s*\\\.dynamicTypeSize\s*,\s*(?:DynamicTypeSize\s*\.\s*|\.)(?:xSmall|small|medium|large|xLarge|xxLarge|xxxLarge|accessibility[1-5])\s*\)/,
+          code,
+        )) if (!inPreview(m.index)) hits.push(m.index);
         return hits;
       }
       const re = {
@@ -2504,8 +3246,21 @@ const rules = [
         dart: /textScaleFactor:\s*1(?:\.0+)?(?![\d.])|MediaQuery\.withNoTextScaling\s*\(|TextScaler\.noScaling|textScaler:\s*(?:const\s+)?TextScaler\.linear\(\s*1(?:\.0)?\s*\)/,
         // Issue #460: styles set the same size through <item name="android:textSize">12dp</item>.
         xml: /android:textSize(?:=["']|["'][^<>]{0,200}>\s*)\d+(?:\.\d+)?(?:dp|px|dip)\s*["'<]/,
+        // Issue #554: Kotlin pins text size with fontScale = 1f, .dp.toSp(), and
+        // setTextSize in DIP/PX. COMPLEX_UNIT_SP and textSize = 14f (sp by default)
+        // still follow the user's setting and stay quiet.
+        // CodeRabbit follow-up on PR #701: setTextSize also runs with an implicit
+        // receiver (inside apply) and with imported, unqualified COMPLEX_UNIT_*
+        // constants; .dp.toSp() also runs on variables and expressions, not only
+        // on literals, so the conversion suffix is matched on its own.
+        kotlin: /\bfontScale(?<!@\w*Preview\s*\([^()]{0,300}fontScale)\s*=\s*1(?:\.0+)?f\b|(?:\.|(?<![\w.]))dp\s*\.\s*toSp\s*\(|(?:\.|(?<![\w.]))setTextSize\s*\(\s*(?:TypedValue\s*\.\s*)?COMPLEX_UNIT_(?:DIP|PX)\b/,
       }[stack];
-      const hits = [...matches(re, code)].map((m) => m.index);
+      // CodeRabbit follow-up on PR #701: blankComments keeps strings, so the
+      // Kotlin patterns must not read string contents ("fontScale = 1f" inside
+      // a literal is not an assignment). blankLiterals keeps offsets, so hit
+      // lines are unchanged.
+      const source = stack === "kotlin" ? blankLiterals(code, stack) : code;
+      const hits = [...matches(re, source)].map((m) => m.index);
       if (stack === "dart") {
         // Issue #516: withClampedTextScaling only turns scaling off when maxScaleFactor is 1.
         for (const m of matches(/MediaQuery\.withClampedTextScaling\s*\(/, code)) {
@@ -2520,20 +3275,33 @@ const rules = [
     id: "back-gesture",
     family: "native-fit",
     severity: "noticeable",
-    stacks: ["swift", "js", "kotlin", "dart", "xml"],
+    stacks: ["swift", "js", "kotlin", "dart", "xml", "web"],
     message: "System back gesture disabled, hidden, or handled the deprecated way.",
     fix: "Keep edge-swipe back on iOS and predictive back on Android. Guard only real data loss (PopScope, OnBackPressedCallback, usePreventRemove) and say why.",
     find({ code, stack }) {
       const re = {
         // Issue #461: the receiver can be force-unwrapped (!.) as well as optional-chained (?.).
         // Issue #517: UIKit also hides the Back button through navigationItem.
+        // Issue #569: fullScreenGestureEnabled defaults to false; only gestureEnabled: false turns swipe back off.
         swift: /interactivePopGestureRecognizer[?!]?\.isEnabled\s*=\s*false\b|\.navigationBarBackButtonHidden\(\s*(?:true)?\s*\)|(?:\bnavigationItem\s*\.\s*|(?<![\w.]))(?:hidesBackButton\s*=\s*true\b|setHidesBackButton\(\s*true\s*,)/,
-        js: /gestureEnabled\s*[:=]\s*\{?\s*false|fullScreenGestureEnabled\s*[:=]\s*\{?\s*false/,
+        // Issue #639: Ionic turns iOS swipe back off app-wide with swipeBackEnabled.
+        js: /\bgestureEnabled\s*[:=]\s*\{?\s*false|\bswipeBackEnabled\s*:\s*false\b/,
         kotlin: /override\s+fun\s+onBackPressed\s*\(/,
         dart: /\bWillPopScope\s*\(/,
         xml: /android:enableOnBackInvokedCallback="false"/,
+        web: /\bswipeBackEnabled\s*:\s*false\b/,
       }[stack];
-      return [...matches(re, code)].map((m) => m.index);
+      const hits = [...matches(re, code)].map((m) => m.index);
+      // Issue #639: per outlet, swipeGesture false in JSX, Angular (also inline templates in .ts)
+      // and Vue/HTML. Only on Ionic's router outlet and nav; other components may share the name.
+      if (stack === "js" || stack === "web") {
+        const attribute = /(?<![\w-])(?:swipeGesture\s*=\s*\{\s*false\s*\}|\[swipeGesture\]\s*=\s*["']\s*false\s*["']|(?::|v-bind:)?swipe-gesture\s*=\s*["']\s*false\s*["'])/;
+        for (const m of matches(attribute, code)) {
+          if (/^(?:ion-router-outlet|ion-nav|IonRouterOutlet|IonNav)$/.test(ownerTagName(code, m.index) ?? "")) hits.push(m.index);
+        }
+        hits.sort((a, b) => a - b);
+      }
+      return hits;
     },
   },
   {
@@ -2545,13 +3313,18 @@ const rules = [
     message: "Hamburger menu or navigation drawer. It hides the top destinations behind a tap.",
     fix: "Ask first. Use tabs for three to five peer destinations; keep a drawer only for many destinations or a large-screen rail.",
     find({ code }) {
+      // Font Awesome's hamburger is also the faBars object and the fa-bars class (#557).
       // Issue #463: match JSX <DrawerLayoutAndroid tags while skipping TypeScript generics like useRef<DrawerLayoutAndroid>(null).
-      const re = /["']line\.(?:3\.horizontal|horizontal\.3)["']|\bIcons\.(?:Default\.|Filled\.|Outlined\.|Rounded\.|Sharp\.)?Menu\b|\bIcons\.menu(?:_rounded|_outlined|_sharp)?\b|\bCupertinoIcons\.(?:bars|line_horizontal_3)\b|\b(?:name|icon)=["'](?:menu(?:-outline|-sharp)?|bars)["']|\bcreateDrawerNavigator\b|from\s+["']expo-router\/drawer["']|\b(?:(?:Modal|Dismissible)NavigationDrawer|ModalDrawer)\s*\(|\b(?:drawer|endDrawer):\s*(?:const\s+)?\w*Drawer\b|<ion-menu\b|<IonMenu(?:Button|Toggle)?\b|<(?:q-drawer|QDrawer)(?![\w-])|<(?:mat-sidenav|mat-drawer)(?![\w-])|<(?:v-navigation-drawer|VNavigationDrawer)(?![\w-])|\bBars3(?:BottomLeft|BottomRight|CenterLeft)?Icon\b|\bIconMenu2\b|<(?:androidx\.drawerlayout\.widget|android\.support\.v4\.widget)\.DrawerLayout\b|<DrawerLayoutAndroid(?=\s+[A-Za-z_{]|\s*\/|\s*>(?!\s*[(\[,;|&=?)>]))/;
+      const re = /["']line\.(?:3\.horizontal|horizontal\.3)["']|\bIcons\.(?:Default\.|Filled\.|Outlined\.|Rounded\.|Sharp\.)?Menu\b|\bIcons\.menu(?:_rounded|_outlined|_sharp)?\b|\bCupertinoIcons\.(?:bars|line_horizontal_3)\b|\b(?:name|icon)=["'](?:menu(?:-outline|-sharp)?|bars)["']|\bfaBars\b|(?<![\w-])fa-bars(?![\w-])|\bcreateDrawerNavigator\b|from\s+["']expo-router\/drawer["']|\b(?:(?:Modal|Dismissible)NavigationDrawer|ModalDrawer)\s*\(|\b(?:drawer|endDrawer):\s*(?:const\s+)?\w*Drawer\b|<ion-menu\b|<IonMenu(?:Button|Toggle)?\b|<(?:q-drawer|QDrawer)(?![\w-])|<(?:mat-sidenav|mat-drawer)(?![\w-])|<(?:v-navigation-drawer|VNavigationDrawer)(?![\w-])|\bBars3(?:BottomLeft|BottomRight|CenterLeft)?Icon\b|\bIconMenu2\b|<(?:androidx\.drawerlayout\.widget|android\.support\.v4\.widget)\.DrawerLayout\b|<DrawerLayoutAndroid(?=\s+[A-Za-z_{]|\s*\/|\s*>(?!\s*[(\[,;|&=?)>]))/;
       const formField = /^(?:input|select|textarea|option|form|button|fieldset|output|meta|iframe|object|param|map|slot|details)$/i;
       for (const m of matches(re, code)) {
         if (/^(?:name|icon)=/.test(m[0]) && formField.test(ownerTagName(code, m.index) ?? "")) continue;
         return [m.index];
       }
+      // A View-based toolbar takes Material's menu icon as a drawable: ic_menu_24,
+      // baseline_menu_24, ic_baseline_menu_24 (#724), as sparkle-icon reads them (#572).
+      const drawable = /(?<=@drawable\/|\bR\.drawable\.)(?:ic_)?(?:(?:baseline|outline|round|sharp|twotone)_)?menu(?:_\d+)?\b/.exec(code);
+      if (drawable) return [drawable.index];
       // Compose Material 2 passes the drawer as a Scaffold argument (issue #462).
       let spent = 0;
       for (const m of matches(/\bScaffold\s*\(/g, code)) {
@@ -2604,11 +3377,19 @@ const rules = [
     id: "keyboard-cover",
     family: "interaction",
     severity: "minor",
-    stacks: ["js"],
+    stacks: ["js", "dart"],
     platforms: ["mobile", "universal"],
     message: "Screen with a text input and no keyboard handling. The keyboard may cover the field.",
-    fix: "Use KeyboardAvoidingView, automaticallyAdjustKeyboardInsets, or the project's keyboard library, and set keyboardShouldPersistTaps on the scroll view. Check it on a small phone.",
-    find({ code, file }) {
+    fix: "Use KeyboardAvoidingView, automaticallyAdjustKeyboardInsets, or the project's keyboard library, and set keyboardShouldPersistTaps on the scroll view. In Flutter, leave Scaffold's resizeToAvoidBottomInset on, or pad the body by MediaQuery.viewInsetsOf(context).bottom. Check it on a small phone.",
+    find({ code, stack, file }) {
+      // Flutter (#566): Scaffold moves its body above the keyboard unless a screen sets
+      // resizeToAvoidBottomInset: false. Report the flag when the file has a text field and
+      // does not pad by the keyboard inset itself (viewInsets.bottom or viewInsetsOf).
+      if (stack === "dart") {
+        if (!/\b(?:Cupertino)?TextField\s*\(|\bTextFormField\s*\(/.test(code)) return [];
+        if (/\bviewInsets\s*\.\s*bottom\b|\bviewInsetsOf\s*\(/.test(code)) return [];
+        return [...matches(/\bresizeToAvoidBottomInset\s*:\s*false\b/, code)].map((m) => m.index);
+      }
       const input = /<TextInput\b/.exec(code);
       if (!input) return [];
       const where = projectRelative(file).replace(/\\/g, "/");
@@ -2764,6 +3545,81 @@ const rules = [
           const around = code.slice(Math.max(0, m.index - 160), m.index + 160);
           if (/\.(?:tracking|kerning)\(\s*[1-9]/.test(around)) hits.push(m.index);
         }
+        // A literal already in capitals, or .uppercased(), with .tracking or
+        // .kerning in the modifier chain (#551). SwiftUI puts the spacing in
+        // modifiers after the Text call, so capsText cannot be reused here:
+        // it expects the spacing inside the Text(...) call and reads
+        // .toUpperCase( / .uppercase(, not Swift's .uppercased(). The bar
+        // stays the same: three or more capitals, no lower-case letters.
+        // A sibling view on the same line ends this Text's chain at the
+        // statement separator (#702): `Text("OVERVIEW"); Text("x")
+        // .tracking(2)` must stay quiet. A `;` inside a string, a call,
+        // or a closure body is not a separator.
+        const cutAtSibling = (line) => {
+          let depth = 0;
+          let quote = "";
+          for (let i = 0; i < line.length; i++) {
+            const c = line[i];
+            if (quote) {
+              if (c === "\\") i++;
+              else if (c === quote) quote = "";
+              continue;
+            }
+            if (c === '"' || c === "'") quote = c;
+            else if (c === "(" || c === "[" || c === "{") depth++;
+            else if ((c === ")" || c === "]" || c === "}") && depth > 0) depth--;
+            else if (c === ";" && depth === 0) return line.slice(0, i);
+          }
+          return line;
+        };
+        // Parenthesis depth outside string literals, so a modifier argument
+        // spanning lines is consumed through its closing delimiter (#702).
+        const parenDepth = (s) => {
+          let depth = 0;
+          let quote = "";
+          for (let i = 0; i < s.length; i++) {
+            const c = s[i];
+            if (quote) {
+              if (c === "\\") i++;
+              else if (c === quote) quote = "";
+              continue;
+            }
+            if (c === '"' || c === "'") quote = c;
+            else if (c === "(") depth++;
+            else if (c === ")" && depth > 0) depth--;
+          }
+          return depth;
+        };
+        for (const m of matches(/Text\(\s*"([^"\n]*)"(\.uppercased\(\s*\))?\s*\)/, code)) {
+          const text = m[2] ? m[1].toUpperCase() : m[1];
+          if (/[a-z]/.test(text) || (text.match(/[A-Z]/g) || []).length < 3) continue;
+          // The modifier chain is the rest of the Text line plus the lines
+          // that follow it starting with a dot; it stops at the first line
+          // that is not a modifier, so a later view cannot lend its spacing.
+          const rest = code.slice(m.index + m[0].length, m.index + m[0].length + 600);
+          const lines = rest.split("\n");
+          let chain = cutAtSibling(lines[0]);
+          let depth = parenDepth(chain);
+          for (let i = 1; i < lines.length; i++) {
+            // A modifier argument can span lines: while its parentheses are
+            // open, keep consuming lines through the closing delimiter
+            // before asking whether the next line starts a modifier, so
+            // `.tracking(\n 2\n)` still counts.
+            if (depth > 0 || /^\s*\./.test(lines[i])) {
+              chain += `\n${lines[i]}`;
+              depth = parenDepth(chain);
+            } else break;
+          }
+          // A chain that also has .textCase(.uppercase) is already reported
+          // once by the loop above; reporting here too would double-count.
+          if (/\.textCase\(\s*\.uppercase\s*\)/.test(chain)) continue;
+          // Every spacing call in the chain counts, not just the first, and
+          // only a complete numeric argument counts: `tracking(0.5)
+          // .kerning(2)` flags, while `tracking(2 * 0)` is an expression,
+          // not a value of 2 (#702).
+          const spacings = [...chain.matchAll(/\.(?:tracking|kerning)\(\s*(\d+(?:\.\d+)?)\s*\)/g)];
+          if (spacings.some((s) => +s[1] >= 1)) hits.push(m.index);
+        }
       }
       const capsText = (m) => {
         const open = code.lastIndexOf("Text(", m.index);
@@ -2780,8 +3636,11 @@ const rules = [
         }
       }
       if (stack === "kotlin") {
-        for (const m of matches(/letterSpacing\s*=\s*(\d+(?:\.\d+)?)\.sp\b/, code)) {
-          if (+m[1] >= 1 && capsText(m)) hits.push(m.index);
+        // Compose tracking is written in sp or em, and em is relative to the font
+        // size, so it needs its own threshold, the 0.05 the CSS and Android XML
+        // branches use (#552). sp keeps its threshold of 1.
+        for (const m of matches(/letterSpacing\s*=\s*(\d+(?:\.\d+)?)\.(sp|em)\b/, code)) {
+          if ((m[2] === "em" ? +m[1] >= 0.05 : +m[1] >= 1) && capsText(m)) hits.push(m.index);
         }
       }
       if (stack === "xml") {
@@ -2791,6 +3650,28 @@ const rules = [
           const block = code.slice(open === -1 ? Math.max(0, m.index - 200) : open, close === -1 ? m.index + 200 : close);
           const ls = /android:letterSpacing\s*=\s*["'](\d+(?:\.\d+)?)["']/.exec(block);
           if (ls && +ls[1] >= 0.05) hits.push(m.index);
+        }
+        // Android text appearances can set both properties as <item>s in values styles.
+        // Pair only within one <style>, and report the textAllCaps item itself.
+        const styleOpen = /<style\b[^<>]*>/gi;
+        const styleEnd = /<\/style\s*>/gi;
+        for (let style; (style = styleOpen.exec(code)); ) {
+          const bodyOffset = style.index + style[0].length;
+          styleEnd.lastIndex = bodyOffset;
+          const end = styleEnd.exec(code);
+          if (!end) break;
+          styleOpen.lastIndex = styleEnd.lastIndex;
+          const capsItems = [];
+          let hasLetterSpacing = false;
+          for (const item of matches(/<item\b([^<>]*)>([^<]*)<\/item\s*>/i, code.slice(bodyOffset, end.index))) {
+            const name = /\bname\s*=\s*["']([^"']+)["']/.exec(item[1])?.[1];
+            const value = item[2].trim();
+            if ((name === "android:textAllCaps" || name === "textAllCaps") && value === "true") {
+              capsItems.push(item.index);
+            }
+            if (name === "android:letterSpacing" && Number(value) >= 0.05) hasLetterSpacing = true;
+          }
+          if (hasLetterSpacing) for (const index of capsItems) hits.push(bodyOffset + index);
         }
       }
       return hits;
@@ -2860,13 +3741,56 @@ const rules = [
         return hits;
       }
       if (stack === "swift") {
+        const isFaintAlpha = (raw) => { const v = Number(raw); return v >= 0.05 && v <= 0.2; };
+        const isFaint = (s) => /\.(?:tertiary|quaternary)\b/.test(s) || [...matches(/\.opacity\s*\(\s*(\d*\.?\d+)\s*\)/, s)].some((x) => isFaintAlpha(x[1]));
+        const hasTileFrame = (arg) => {
+          const fm = /^\s*\(\s*width:\s*(\d+(?:\.\d+)?)\s*,\s*height:\s*(\d+(?:\.\d+)?)\s*\)/.exec(arg);
+          if (!fm) return false;
+          const w = Number(fm[1]), h = Number(fm[2]);
+          return w >= 28 && w <= 56 && h >= 28 && h <= 56;
+        };
+        let spent = 0;
+        // Walk balanced modifiers so multi-line and trailing-closure .background(...) stay in scope (issue #659).
         for (const m of matches(/\bImage\s*\(\s*systemName:/, code)) {
-          const lineEnd = code.indexOf("\n", m.index) === -1 ? code.length : code.indexOf("\n", m.index);
-          const around = code.slice(m.index, lineEnd) + /^(?:\n[ \t]*\.[^\n]*){0,12}/.exec(code.slice(lineEnd))[0];
-          if (!/\.frame\s*\(\s*width:\s*(?:2[89]|[34]\d|5[0-6])(?:\.\d+)?\s*,\s*height:\s*(?:2[89]|[34]\d|5[0-6])(?:\.\d+)?\s*\)/.test(around)) continue;
-          if (!/\.background\s*\([^)\n]*(?:\.opacity\s*\(\s*0?\.(?:0[5-9]|1\d?|20?)\s*\)|\.(?:tertiary|quaternary)\b)/.test(around)) continue;
-          if (!/(?:(?:\.clipShape\s*\(|\bin:)\s*(?:RoundedRectangle\s*\(|\.rect\s*\(\s*cornerRadius:)|\.cornerRadius\s*\()/.test(around)) continue;
-          hits.push(m.index);
+          if (spent > SCAN_BUDGET) break;
+          const window = code.slice(m.index, m.index + 1500);
+          let pos = closeIndex(window, window.indexOf("("));
+          spent += pos < 0 ? window.length : pos;
+          if (pos === -1) continue;
+          let hasFrame = false, hasShape = false;
+          const bgs = [];
+          for (let step = 0; step < 12; step++) {
+            const mod = /^\s*\.(\w+)/.exec(window.slice(pos));
+            if (!mod) break;
+            const argStart = pos + mod[0].length;
+            let end = argStart;
+            for (const open of [/^[ \t]*\(/, /^[ \t]*\{/]) {
+              const hit = open.exec(window.slice(end));
+              if (!hit) continue;
+              end = closeIndex(window, end + hit[0].length - 1);
+              spent += end < 0 ? window.length - argStart : end - argStart;
+              if (end === -1) break;
+            }
+            if (end === -1) break;
+            const arg = window.slice(argStart, end);
+            if (mod[1] === "frame" && hasTileFrame(arg)) hasFrame = true;
+            else if (mod[1] === "cornerRadius" && /^\s*\(/.test(arg)) hasShape = true;
+            else if (mod[1] === "clipShape" && /^\s*\(\s*(?:RoundedRectangle\s*\(|\.rect\s*\(\s*cornerRadius:)/.test(arg)) hasShape = true;
+            else if (mod[1] === "background" && arg) bgs.push(arg);
+            pos = end;
+          }
+          if (!hasFrame || !bgs.length) continue;
+          const isTileBg = (bg) => {
+            for (const rr of matches(/\bRoundedRectangle\s*\(/, bg)) {
+              const rrEnd = closeIndex(bg, rr.index + rr[0].length - 1);
+              const fill = rrEnd !== -1 && /^\s*\.fill\s*\(/.exec(bg.slice(rrEnd));
+              const fillEnd = fill ? closeIndex(bg, rrEnd + fill[0].length - 1) : -1;
+              const postOp = fillEnd !== -1 ? /^\s*\.opacity\s*\(\s*(\d*\.?\d+)\s*\)/.exec(bg.slice(fillEnd)) : null;
+              if (fillEnd !== -1 && (isFaint(bg.slice(rrEnd + fill[0].length - 1, fillEnd)) || (postOp && isFaintAlpha(postOp[1])))) return true;
+            }
+            return isFaint(bg) && (hasShape || /\bin:\s*(?:RoundedRectangle\s*\(|\.rect\s*\(\s*cornerRadius:)/.test(bg));
+          };
+          if (bgs.some(isTileBg)) hits.push(m.index);
         }
         return hits;
       }
@@ -2885,13 +3809,14 @@ const rules = [
     // Blurred colored blob behind a hero (#393). A Tailwind class string with
     // an absolute or fixed, fully rounded, heavily blurred, colored element.
     // backdrop-blur-* is glass-everywhere, and gray-family blobs are neutral.
+    // Plain CSS (#574): the same four parts in one stylesheet rule.
     id: "decorative-blob",
     family: "looks-generated",
     severity: "minor",
-    stacks: ["js", "web"],
+    stacks: ["js", "web", "css"],
     message: "Blurred colored blob behind a hero, the old default decoration.",
     fix: "Remove the blob. If the page needs depth, use a real image or a plain gradient that says something about the product.",
-    find({ code }) {
+    find({ code, stack }) {
       const hits = [];
       for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
         const c = m[0];
@@ -2900,8 +3825,27 @@ const rules = [
         const arbitrary = /(?<![\w-])blur-\[(\d+)px\](?![\w-])/.exec(c);
         const largeBlur = /(?<![\w-])blur-(?:2xl|3xl)(?![\w-])/.test(c) || (arbitrary && +arbitrary[1] >= 40);
         if (!largeBlur) continue;
-        if (!/(?<![\w-])bg-(?!(?:gray|slate|zinc|neutral|stone|opacity)-)[a-z]+-\d{2,3}(?:\/\d+)?(?![\w-])/.test(c)) continue;
+        // shadcn/ui colors a blob with a theme token, bg-primary/20 (#712). The surface tokens
+        // (background, muted, card, secondary...) are neutral and stay quiet.
+        if (!/(?<![\w-])bg-(?:(?!(?:gray|slate|zinc|neutral|stone|opacity)-)[a-z]+-\d{2,3}|primary|destructive)(?:\/\d+)?(?![\w-])/.test(c)) continue;
         hits.push(m.index);
+      }
+      // Plain CSS (#574): position absolute/fixed, full radius, filter:blur >= 40px,
+      // and a non-gray background. backdrop-filter is glass-everywhere.
+      for (const sheet of stylesheets(code, stack)) {
+        for (const m of matches(/(?<![^{};])[^{};]*\{([^{}]*)\}/, sheet.text)) {
+          const body = m[1];
+          if (!/(?<![\w-])position\s*:\s*(?:absolute|fixed)\b/i.test(body)) continue;
+          // Full circle: 50%/100%, or a large px radius (Tailwind rounded-full is 9999px).
+          if (!/(?<![\w-])border-radius\s*:\s*(?:50%|100%|(?:\d{3,}(?:\.\d+)?px)\b)/i.test(body)) continue;
+          const blur = /(?<![\w-])filter\s*:\s*[^;{}]*?\bblur\(\s*(\d+(?:\.\d+)?)px\s*\)/i.exec(body);
+          if (!blur || +blur[1] < 40) continue;
+          const bg = /(?<![\w-])background(?:-color)?\s*:\s*([^;{}]+)/i.exec(body);
+          if (!bg) continue;
+          const colors = [...hexColors(bg[1], "css"), ...cssFunctionColors(bg[1])];
+          if (!colors.some(isSaturated) && !SLOP_COLOR_NAME.test(bg[1])) continue;
+          hits.push(sheet.offset + m.index + m[0].length - m[0].trimStart().length);
+        }
       }
       return hits;
     },
@@ -2924,7 +3868,10 @@ const rules = [
       // A shorthand whose first layer names no property (`transition: .3s
       // ease`, `transition: ease-in 200ms`) defaults to `all` as well; the
       // whole layer must be timing values, so `.2s opacity` stays quiet.
-      const first = matches(/\btransition-all\b|transition(?:-property|Property)?:(?:\s*["'`])?[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w-])transition:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)/, code).next();
+      // MUI's `theme.transitions.create(...)` defaults to `["all"]` when called
+      // with no properties, and also animates everything when passed `"all"` or
+      // an array containing `"all"` (#650).
+      const first = matches(/\btransition-all\b|transition(?:-property|Property)?:(?:\s*["'`])?[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w-])transition:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)|\btransitions\s*\.\s*create\s*\(\s*(?:\)|(["'`])all\1(?=\s*[,)])|\[(?:[^\]]{0,500}?,)?\s*(["'`])all\2(?=\s*[,\]])[^\]]{0,500}?\](?=\s*[,)]))/, code).next();
       return first.done ? [] : [first.value.index];
     },
   },
@@ -2938,7 +3885,7 @@ const rules = [
     find({ code }) {
       // `group-hover/card:` is a Tailwind named group (3.2 and later, #287).
       // `-translate-y-0` moves by zero, so only `0.5` and up count as a lift (#322).
-      return [...matches(/\b(?:group-hover(?:\/[\w-]+)?|hover):(?:-translate-y-(?:0\.\d*[1-9]|[1-9]|px|\[[^\]]+\])|translate-y-\[-[^\]]+\]|scale-1(?:0[2-9]|[1-9]\d)\b|scale-\[(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\])|(?:&?:hover\s*|["']&?:hover["']\s*:\s*)\{[^}]{0,1500}?transform:[^;}]{0,200}?\b(?:scale(?:3d)?\(\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|translateY\(\s*-\s*(?:\d*\.)?\d+|translate(?:3d)?\((?:[^,;()]|\([^()]*\))+,\s*-\s*(?:\d*\.)?\d+)|:hover\s*\{[^}]{0,1500}?(?<![\w-])scale\s*:\s*(?:1\.0[2-9]\d*|1\.[1-9]\d*)\b|:hover\s*\{[^}]{0,1500}?(?<![\w-])translate\s*:\s*(?:[^\s;}()]|\([^()]*\))+\s+-\s*(?:\d*\.)?\d+|\bwhileHover=\{\s*\{[^}]{0,1000}?\b(?:scale\s*:\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)|y\s*:\s*-\s*(?:\d*\.)?\d+)\b/, code)].map((m) => m.index);
+      return [...matches(/\b(?:group-hover(?:\/[\w-]+)?|hover):(?:-translate-y-(?:0\.\d*[1-9]|[1-9]|px|\[[^\]]+\])|translate-y-\[-[^\]]+\]|scale-1(?:0[2-9]|[1-9]\d)\b|scale-\[(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\])|(?:&?:hover(?::[\w-]+(?:\([^()]{0,200}\))?){0,8}(?:\s*,[^{};<]{1,300})?\s*|["']&?:hover["']\s*:\s*)\{[^}]{0,1500}?transform:[^;}]{0,200}?\b(?:scale(?:3d)?\(\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|translateY\(\s*-\s*(?:\d*\.)?\d+|translate(?:3d)?\((?:[^,;()]|\([^()]*\))+,\s*-\s*(?:\d*\.)?\d+)|:hover(?::[\w-]+(?:\([^()]{0,200}\))?){0,8}(?:\s*,[^{};<]{1,300})?\s*\{[^}]{0,1500}?(?<![\w-])scale\s*:\s*(?:1\.0[2-9]\d*|1\.[1-9]\d*)\b|:hover(?::[\w-]+(?:\([^()]{0,200}\))?){0,8}(?:\s*,[^{};<]{1,300})?\s*\{[^}]{0,1500}?(?<![\w-])translate\s*:\s*(?:[^\s;}()]|\([^()]*\))+\s+-\s*(?:\d*\.)?\d+|\bwhileHover=\{\s*\{[^}]{0,1000}?(?:\bscale\s*:\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|(?:(["'])(?:translateY|y)\1|\b(?:translateY|y))\s*:\s*(?:-\s*(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)\b|(["'`])\s*-\s*(?:0*[1-9]\d*(?:\.\d+)?|0*\.\d*[1-9]\d*)(?:[a-zA-Z%]+)?\s*\2))/, code)].map((m) => m.index);
     },
   },
   {
@@ -2956,8 +3903,10 @@ const rules = [
       }
       // Plain CSS (#383): a rule whose animation loops forever on a decorative
       // keyframe name. Spinners and loaders are left alone. Guards do not matter here.
+      // The lookbehind keeps a match from starting mid-rule, so a long line with no
+      // braces is read once instead of once per character (#609).
       for (const sheet of stylesheets(code, stack)) {
-        for (const m of matches(/[^{};]*\{([^{}]*)\}/, sheet.text)) {
+        for (const m of matches(/(?<![^{};])[^{};]*\{([^{}]*)\}/, sheet.text)) {
           const body = m[1];
           const selector = m[0].slice(0, m[0].indexOf("{"));
           if (!hasDecorativeLoop(selector, body)) continue;
@@ -2983,14 +3932,31 @@ const rules = [
       if (/\buseReducedMotion(?:Config)?\s*\(|\bAccessibilityInfo\.isReduceMotionEnabled\b|\bReduceMotion\./.test(unquoted)) return [];
       const hits = [];
       // Plain CSS: the first @keyframes block or animation: declaration.
-      const css = matches(/@keyframes\b|\banimation\s*:\s*["'`]?(?!none\b)[^;"'`\n]{0,500}?\d*\.?\d+m?s\b/, code).next();
-      if (!css.done) hits.push(css.value.index);
+      // Loading spinners are skipped like Tailwind animate-spin (#580): a rule
+      // whose selectors all look like loading, and the @keyframes it names.
+      const loading = loadingCssMotion(code, stack);
+      for (const m of matches(/@keyframes\b|\banimation\s*:\s*["'`]?(?!none\b)[^;"'`\n]{0,500}?\d*\.?\d+m?s\b/, code)) {
+        if (/^@keyframes\b/.test(m[0])) {
+          const name = /^@keyframes\s+([^\s{]+)/i.exec(code.slice(m.index))?.[1];
+          if (name && loading.keyframes.has(name)) continue;
+        } else if (loading.animations.has(m.index)) {
+          continue;
+        }
+        hits.push(m.index);
+        break;
+      }
       // Tailwind: an animate-* class with no motion-safe: or
       // motion-reduce: variant in the same class string. animate-spin is
       // a spinner and animate-none turns motion off, so neither counts;
       // skeleton pulses are loading states, like decorative-pulse.
+      // The variant may sit in another string of the same cn(...) call, the
+      // outermost one (#655). The calls are found once for all strings.
+      const calls = tailwindCallScopes(code);
+      const callState = { next: 0 };
       for (const m of matches(/["'`][^"'`\n]*\banimate-(?:(?!spin\b)(?!none\b)[\w-]+|\[[^\s"'`\]]+\])[^"'`\n]*["'`]/, code)) {
-        if (/\bmotion-(?:safe|reduce):/.test(m[0])) continue;
+        const call = callHolding(calls, m.index, callState);
+        if (call && call[2] === undefined) call[2] = /\bmotion-(?:safe|reduce):/.test(code.slice(call[0], call[1]));
+        if (call ? call[2] : /\bmotion-(?:safe|reduce):/.test(m[0])) continue;
         if (isSkeletonPulse(code, m, file)) continue;
         hits.push(m.index);
         break;
@@ -3015,11 +3981,18 @@ const rules = [
       const presence = [];
       let depth = 0;
       let open = -1;
+      const presenceBudget = { spent: 0 };
+      const isSelfClosing = (start, end) => {
+        let i = end - 1;
+        while (i >= start && /\s/.test(code[i])) i--;
+        return i >= start && code[i] === "/";
+      };
       for (const m of matches(/<(\/?)AnimatePresence\b/, code)) {
-        const end = tagEnd(code, m.index + m[0].length);
+        if (presenceBudget.spent > SCAN_BUDGET) break;
+        const end = budgetedTagEnd(code, m.index + m[0].length, presenceBudget);
         if (m[1]) {
           if (depth > 0 && --depth === 0) presence.push([open, end === -1 ? code.length : end]);
-        } else if (end === -1 || !/\/\s*$/.test(code.slice(m.index, end))) {
+        } else if (end === -1 || !isSelfClosing(m.index, end)) {
           if (depth++ === 0) open = m.index;
         }
       }
@@ -3072,13 +4045,10 @@ const rules = [
       // variant names do not match.
       const zero = (v) => /^["'`]?-?(?:0+(?:\.0*)?|\.0+)(?:px|%|r?em|vh|vw)?["'`]?$/.test(v);
       const offset = (v) => v !== undefined && v !== "" && !zero(v);
-      for (const m of matches(/<(?:motion|m)\.\w+\b/, code)) {
-        const expressions = [];
-        tagEnd(code, m.index + m[0].length, (a, b) => expressions.push([a, b]));
-        const initial = expressions.find(([a]) => /(?:^|\s)initial\s*=\s*$/.test(code.slice(m.index, a - 1)));
-        if (!initial || expressions.some(([a]) => /(?:^|\s)exit\s*=\s*$/.test(code.slice(m.index, a - 1)))) continue;
-        const object = code.slice(initial[0], initial[1]).trim();
-        if (!object.startsWith("{") || !object.endsWith("}")) continue;
+      // An initial-state object literal that starts hidden and moved away.
+      const entranceObject = (text) => {
+        const object = text.trim();
+        if (!object.startsWith("{") || !object.endsWith("}")) return false;
         // Split on top-level commas only, so a nested transition: { y: 0 }
         // neither hides the entrance nor supplies its values.
         const props = {};
@@ -3104,15 +4074,85 @@ const rules = [
           const colon = pair.indexOf(":");
           if (colon > 0) props[pair.slice(0, colon).trim().replace(/^["'`]|["'`]$/g, "")] = pair.slice(colon + 1).trim();
         }
-        if (props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y))) add(m.index);
+        return props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y));
+      };
+      // Motion for Vue (motion-v) uses the same components with bound
+      // attributes: :initial="{ ... }" or v-bind:initial="{ ... }" (#629). Only
+      // a real attribute of the tag counts, not the same text in another value.
+      const bound = {
+        initial: /(?<=\s)(?::|v-bind:)initial\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+        exit: /(?<=\s)(?::|v-bind:)exit\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+      };
+      const motionBudget = { spent: 0 };
+      const boundAttribute = (start, tag, name) => {
+        for (const b of tag.matchAll(bound[name])) {
+          motionBudget.spent += b.index;
+          if (motionBudget.spent > SCAN_BUDGET) return null;
+          if (isOwnTagAttribute(code, start + 1, start + b.index)) return b[1] ?? b[2];
+        }
+        return undefined;
+      };
+      const hasAttrBefore = (start, end, name) => {
+        let i = end - 1;
+        while (i >= start && /\s/.test(code[i])) i--;
+        if (i < start || code[i] !== "=") return false;
+        i--;
+        while (i >= start && /\s/.test(code[i])) i--;
+        const nameStart = i - name.length + 1;
+        if (nameStart < start || code.slice(nameStart, i + 1) !== name) return false;
+        return nameStart === start || /\s/.test(code[nameStart - 1]);
+      };
+      for (const m of matches(/<(?:motion|m)\.\w+\b/, code)) {
+        if (motionBudget.spent > SCAN_BUDGET) break;
+        const expressions = [];
+        const end = budgetedTagEnd(code, m.index + m[0].length, motionBudget, (a, b) => expressions.push([a, b]));
+        const initial = expressions.find(([a]) => hasAttrBefore(m.index, a - 1, "initial"));
+        if (initial) {
+          if (!expressions.some(([a]) => hasAttrBefore(m.index, a - 1, "exit")) && entranceObject(code.slice(initial[0], initial[1]))) add(m.index);
+          continue;
+        }
+        if (end === -1) continue;
+        if (motionBudget.spent > SCAN_BUDGET) break;
+        const tag = code.slice(m.index, end);
+        motionBudget.spent += tag.length;
+        const object = boundAttribute(m.index, tag, "initial");
+        if (typeof object === "string" && boundAttribute(m.index, tag, "exit") === undefined && entranceObject(object)) add(m.index);
+      }
+      // Vue's @vueuse/motion (#587): a v-motion directive whose :initial (or
+      // v-bind:initial) object is an entrance as above, or a v-motion-slide-*
+      // preset. Fade and pop presets do not move the block, so they do not
+      // count. Only a real attribute of its tag counts.
+      let spent = 0;
+      for (const m of matches(/(?<![\w:.-])v-motion(?:-slide-[\w-]+)?(?![\w-])/, code)) {
+        if (spent > SCAN_BUDGET) break;
+        const start = element(m.index);
+        spent += m.index - start;
+        if (start === m.index || !isOwnTagAttribute(code, start + 1, m.index)) continue;
+        if (m[0] !== "v-motion") {
+          add(m.index);
+          continue;
+        }
+        const tag = code.slice(start, tags.find(([a]) => a === start)[1]);
+        spent += tag.length;
+        const initial = /(?<=\s)(?::|v-bind:)initial\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tag);
+        if (initial && entranceObject(initial[1] ?? initial[2])) add(m.index);
       }
       // AOS: data-aos="fade-*" or data-aos="slide-*", quoted, in braces, or
       // unquoted as HTML allows (data-aos=fade-up). Only a real attribute of
       // its tag counts, not the same text inside another value like title.
       const aos = /(?<![\w-])data-aos\s*=\s*(?:\{\s*(["'`])(?:fade|slide)-[\w-]*\1|(["'`])(?:fade|slide)-[\w-]*\2|(?:fade|slide)-[\w-]*(?=[\s/>]))/;
+      // Many matches can share one tag (an unclosed one, or a title holding
+      // the text many times), so each tag is read once, not once per match.
+      let aosTag = -1;
+      let ownAttribute;
       for (const m of matches(aos, code)) {
         const start = element(m.index);
-        if (start !== m.index && isOwnTagAttribute(code, start + 1, m.index)) add(m.index);
+        if (start === m.index) continue;
+        if (start !== aosTag) {
+          aosTag = start;
+          ownAttribute = ownTagAttributeScanner(code, start + 1);
+        }
+        if (ownAttribute(m.index)) add(m.index);
       }
       // tailwindcss-animate / tw-animate-css: animate-in with fade-in and
       // slide-in-from-* in one class string. Only unprefixed classes count,
@@ -3121,18 +4161,47 @@ const rules = [
       // the same quote after it, across lines, as long as it holds only
       // classes. Otherwise (an apostrophe in JSX text, @apply in CSS) it is
       // the run of text between any quote marks or line ends around it.
+      let animateSpent = 0;
+      const scanBack = (from, chars) => {
+        for (let i = from - 1; i >= 0; i--) {
+          animateSpent++;
+          if (chars.includes(code[i])) return i;
+          if (animateSpent > SCAN_BUDGET) return -2;
+        }
+        return -1;
+      };
+      const scanForward = (from, chars) => {
+        for (let i = from; i < code.length; i++) {
+          animateSpent++;
+          if (chars.includes(code[i])) return i;
+          if (animateSpent > SCAN_BUDGET) return -2;
+        }
+        return code.length;
+      };
+      const fadeInRe = /(?<![^\s])fade-in(?:-\d+)?(?![^\s])/;
+      const slideInRe = /(?<![^\s])slide-in-from-(?:top|bottom|left|right|start|end)(?:-[\w.]+|-\[[^\]\s]+\])?(?![^\s])/;
       for (const m of matches(/(?<![^\s"'`])animate-in(?![^\s"'`])/, code)) {
-        const q = Math.max(...["\"", "'", "`"].map((c) => code.lastIndexOf(c, m.index)));
-        const close = q === -1 ? -1 : code.indexOf(code[q], m.index);
+        if (animateSpent > SCAN_BUDGET) break;
+        const q = scanBack(m.index, "\"'`");
+        if (q === -2) break;
+        let close = -1;
+        if (q !== -1) {
+          close = code.indexOf(code[q], m.index);
+          animateSpent += (close === -1 ? code.length : close) - m.index;
+          if (animateSpent > SCAN_BUDGET) break;
+        }
         let start = q;
         let str = close === -1 ? null : code.slice(q + 1, close);
         if (str === null || /[<>{};]/.test(str)) {
-          start = Math.max(...["\"", "'", "`", "\n"].map((c) => code.lastIndexOf(c, m.index)));
-          const ends = ["\"", "'", "`", "\n"].map((c) => code.indexOf(c, m.index)).filter((i) => i >= 0);
-          str = code.slice(start + 1, ends.length ? Math.min(...ends) : code.length);
+          start = scanBack(m.index, "\"'`\n");
+          if (start === -2) break;
+          const end = scanForward(m.index, "\"'`\n");
+          if (end === -2) break;
+          str = code.slice(start + 1, end);
         }
-        const cls = (name) => new RegExp(`(?<![^\\s])${name}(?![^\\s])`).test(str);
-        if (cls("fade-in(?:-\\d+)?") && cls("slide-in-from-(?:top|bottom|left|right|start|end)(?:-[\\w.]+|-\\[[^\\]\\s]+\\])?")) add(start + 1);
+        animateSpent += str.length;
+        if (animateSpent > SCAN_BUDGET) break;
+        if (fadeInRe.test(str) && slideInRe.test(str)) add(start + 1);
       }
       return hits.size >= 3 ? [Math.min(...hits)] : [];
     },
@@ -3164,16 +4233,37 @@ const rules = [
       // word boundary after it, so "userspace" stays quiet.
       const re = /\b(?:trusted|loved|used) by (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s*(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|engineers|startups|founders|organi[sz]ations|brands|designers|makers|members|students|marketers)\b|\bjoin (?:over |more than )?[\d,.]+\s*[kKM]?\+?\s+(?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|others|creators|engineers|startups|founders|organi[sz]ations|brands|designers|makers|members|students|marketers)\b|\b(?:trusted|loved|used) by (?:the world(?:\\?['\u2019])s (?:best|leading|top)\s+(?:teams|companies|developers|users|customers|people|businesses|creators)\b|(?:thousands|millions) of (?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|creators)\b|teams\s+at\b|developers everywhere\b)|\bjoin (?:thousands|millions|hundreds) of (?:[A-Za-z]+\s+)?(?:teams|companies|developers|users|customers|people|businesses|creators)\b|\b\d+\s?[x×] (?:faster|better|more productive|cheaper)\b|\brated\s+\d+(?:\.\d+)?\s*\/\s*5\b|\b\d\.\d+\s+out of 5\b|\b[1-5]\s+out of 5 stars\b|(?<![★⭐]\uFE0F?)(?:[★⭐]\uFE0F?){4,5}(?![★⭐])/i;
       const hits = [];
+      // Built on the first star run and carried forward to the next ones,
+      // so many runs do not each read the file from the start (#617).
+      let enclosingTags = null;
+      let stringAround = null;
+      let starTemplate = null;
+      // One string literal can hold many runs: its answer is kept.
+      let template = { open: -1, result: false };
+      const budget = { spent: 0 };
       for (const m of matches(re, code)) {
         // Only the star branch has carve-outs; the numeric claims always count.
         if (/^[★⭐]/.test(m[0])) {
+          if (!enclosingTags) {
+            enclosingTags = enclosingElementTracker(code);
+            stringAround = stringLiteralFinder(code);
+            starTemplate = starTemplateChecker(code, budget);
+          }
           // A star-rating input (a button whose handler sets the rating) is
           // an input, not a claim (#403). Any enclosing element may be the
           // input, e.g. a button wrapping the stars in a span.
-          if (enclosingElementTags(code, m.index).some(isRatingInputTag)) continue;
+          // A carried tag is read once, however many runs it encloses.
+          if (insideRatingInput(enclosingTags(m.index))) continue;
           // A star string sliced or indexed by the rating renders a
-          // data-driven rating; it is not itself a claim.
-          if (isStarTemplate(code, m)) continue;
+          // data-driven rating; it is not itself a claim. Past SCAN_BUDGET
+          // only the declaration check stops: a literal sliced directly is
+          // still quiet, any other run counts, and the scan goes on, so
+          // later claims are still found.
+          const str = stringAround(m.index, m.index + m[0].length);
+          if (str && str.open !== template.open) {
+            template = { open: str.open, result: starTemplate(str) };
+          }
+          if (str && template.result) continue;
         }
         // "Used by teams at ..." only counts with an organization name after
         // it; "at the start of each sprint" and "at the same time" are
@@ -3208,16 +4298,38 @@ const rules = [
       // An icon written as <i> (Font Awesome, Bootstrap Icons) or an inline <svg> with a click
       // handler is just as unreachable by keyboard (#358); <input>, <iframe> and <svgIcon> are other tags.
       const budget = { spent: 0 };
+      const quoted = [];
+      let quotedIdx = 0;
       for (const m of matches(/<(?:div|span|li|td|th|tr|img|a|article|section|h[1-6]|p|header|footer|figure|i|svg)(?=[\s/>])/, code)) {
+        while (quotedIdx < quoted.length && quoted[quotedIdx][1] <= m.index) quotedIdx++;
+        if (quotedIdx < quoted.length && m.index >= quoted[quotedIdx][0]) continue;
         if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index + m[0].length, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         // Only this element's own attributes: a nested element inside {...} is checked on its own.
         let top = m[0];
-        walkTag(code, m.index + m[0].length, (i) => { top += code[i]; });
+        let quoteStart = -1;
+        walkTag(code, m.index + m[0].length, (i, quote) => {
+          if (quote) {
+            if (quoteStart === -1) quoteStart = i;
+          } else {
+            if (quoteStart !== -1) {
+              quoted.push([quoteStart, i]);
+              quoteStart = -1;
+            }
+            top += code[i];
+          }
+        });
+        if (quoteStart !== -1) quoted.push([quoteStart, end === -1 ? code.length : end]);
         // onClick/onclick (React, HTML), onClick$ (Qwik), @click/v-on:click (Vue, Alpine),
         // x-on:click (Alpine), on:click (Svelte) and (click) (Angular).
-        if (!/\s(?:(?:on[cC]lick\$?|@click|v-on:click|x-on:click|on:click)(?:\.[\w-]+|\|\w+)*|\(click\))\s*=/.test(top)) continue;
+        const handlers = [...top.matchAll(/\s(?:(on[cC]lick\$?|@click|v-on:click|x-on:click|on:click)((?:\.[\w-]+|\|\w+)*)|\(click\))\s*=/g)];
+        if (handlers.length === 0) continue;
+        // Alpine's `.outside` (`.away` in Alpine 2) runs the handler on a click anywhere else,
+        // to close a menu or modal: the element itself is not a click target (#637).
+        const clickedElsewhere = ([, name, modifiers]) =>
+          (name === "@click" || name === "x-on:click") && /\.(?:outside|away)(?![\w-])/.test(modifiers);
+        if (handlers.every(clickedElsewhere)) continue;
         // Angular's routerLink / [routerLink] sets href on the anchor when it renders (#464).
         if (/^<a\b/.test(tag) && /(?:^|[\s{:[])(?:href|routerLink)\]?\s*=/.test(tag)) continue;
         // A non-semantic clickable element (or href-less anchor) is only
@@ -3244,24 +4356,18 @@ const rules = [
     fix: "Keep a visible :focus-visible style in the palette: a 2px outline or ring with an offset.",
     find({ code, stack }) {
       const hits = [];
+      const calls = tailwindCallScopes(code);
+      const callState = { next: 0 };
       // Tailwind's `outline-0` sets `outline-width: 0px`, which hides the ring
       // like `outline-none` does (#283).
       for (const m of matches(/["'`][^"'`\n]*\b(?:focus:)?outline-(?:none|hidden|0)\b[^"'`\n]*["'`]/, code)) {
         // Focus styles often sit in another string of the same cn(...) call,
         // but a replacement on a different element is not one (#398).
         let around = m[0];
-        // No distance cap: a long cn(...) call may start far before the
-        // matched string. A call closed before the match is a separate call,
-        // so the close check below still keeps its classes out.
-        for (const c of matches(/\b(?:cn|cx|clsx|classnames|classNames|twMerge|twJoin)\s*\(/, code.slice(0, m.index))) {
-          const open = c.index + c[0].length - 1;
-          const close = callEnd(code, open);
-          // The outermost call that holds the string: a nested clsx(...) keeps the outer scope.
-          if (close > m.index) {
-            around = code.slice(open, close);
-            break;
-          }
-        }
+        // No distance cap: a long cn(...) call may start far before the matched string. A call closed before
+        // the match is a separate call, so the end check keeps its classes out (#615).
+        const call = callHolding(calls, m.index, callState);
+        if (call) around = code.slice(call[0], call[1]);
         if (around === m[0]) {
           const lt = code.lastIndexOf("<", m.index);
           const name = lt === -1 ? null : /^<[A-Za-z][\w:.-]*/.exec(code.slice(lt, lt + 80));
@@ -3313,22 +4419,6 @@ const rules = [
         const name = r.prelude.replace(/^@mixin\s+/, "").replace(/\s*\([\s\S]*$/, "").trim();
         if (!mixins.has(name)) mixins.set(name, r.body);
       }
-      // Each element a :focus-visible rule covers, with the conditions it needs.
-      const visibleFor = new Map();
-      for (const r of cssRules) {
-        for (const s of r.parts) {
-          if (!/(?<!:not\():focus-visible/.test(s)) continue;
-          // `:focus-visible`, `*:focus-visible`, `body :focus-visible` and
-          // `:where(:focus-visible)` style every element, `.nav :focus-visible`
-          // only the elements inside `.nav`, `body:focus-visible` only the body.
-          const target = focusTarget(s, true);
-          const key = /^(?:(?:html|body|\*:root) )?\*$/.test(target) ? "*" : target;
-          if (!visibleFor.has(key)) visibleFor.set(key, new Map());
-          visibleFor.get(key).set(r.conditions.join("\n"), r.conditions);
-        }
-      }
-      // A rule inside `@media print` does not cover a removal on screen.
-      const covers = (key, rule) => visibleFor.has(key) && [...visibleFor.get(key).values()].some((conditions) => conditions.every((c) => rule.conditions.includes(c)));
       // Innermost rules do not overlap and come in source order, so the rule
       // around a removal is found by binary search, keeping a long sheet linear.
       const ruleAt = (at) => {
@@ -3342,6 +4432,50 @@ const rules = [
         const r = cssRules[lo - 1];
         return r && at < r.end ? r : undefined;
       };
+      // An outline set again after the removal wins in every state, when it
+      // names a style: `outline: 2px` alone resets the style to none.
+      const restoresOutline = (at, end) => {
+        const tail = code.slice(at + 1, end);
+        const later = /\boutline\s*:\s*([^;]*)/i.exec(tail);
+        if (later && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)\b/i.test(later[1]) && !/^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])|\btransparent\b/i.test(later[1])) return true;
+        const last = (re) => [...tail.matchAll(re)].pop();
+        const style = last(/\boutline-style\s*:\s*([^;]*)/gi);
+        if (!style || !/\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)\b/i.test(style[1])) return false;
+        const width = last(/\boutline-width\s*:\s*([^;]*)/gi);
+        const zeroWidth = /outline\s*:\s*[0.]|outline-?width/iy;
+        zeroWidth.lastIndex = at;
+        if (width ? /^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])/.test(width[1].trim()) : zeroWidth.test(code)) return false;
+        const color = last(/\boutline-color\s*:\s*([^;]*)/gi);
+        if (color && /\btransparent\b/i.test(color[1])) return false;
+        return true;
+      };
+      // A rule that only removes the outline does not provide a replacement
+      // :focus-visible style for itself or another rule (#618).
+      const unreplacedRemovalRules = new Set();
+      for (const at of removals) {
+        const rule = ruleAt(at);
+        if (!rule) continue;
+        if (rule.parts.every((s) => s.includes(":focus")) && drawsFocusIndicator(rule.body, mixins)) continue;
+        if (restoresOutline(at, rule.end)) continue;
+        unreplacedRemovalRules.add(rule);
+      }
+      // Each element a :focus-visible rule covers, with the conditions it needs.
+      const visibleFor = new Map();
+      for (const r of cssRules) {
+        if (unreplacedRemovalRules.has(r)) continue;
+        for (const s of r.parts) {
+          if (!/(?<!:not\():focus-visible/.test(s)) continue;
+          // `:focus-visible`, `*:focus-visible`, `body :focus-visible` and
+          // `:where(:focus-visible)` style every element, `.nav :focus-visible`
+          // only the elements inside `.nav`, `body:focus-visible` only the body.
+          const target = focusTarget(s, true);
+          const key = /^(?:(?:html|body|\*:root) )?\*$/.test(target) ? "*" : target;
+          if (!visibleFor.has(key)) visibleFor.set(key, new Map());
+          visibleFor.get(key).set(r.conditions.join("\n"), r.conditions);
+        }
+      }
+      // A rule inside `@media print` does not cover a removal on screen.
+      const covers = (key, rule) => visibleFor.has(key) && [...visibleFor.get(key).values()].some((conditions) => conditions.every((c) => rule.conditions.includes(c)));
       const fileHasFocusVisible = /focus-visible/.test(code);
       for (const at of removals) {
         const rule = ruleAt(at);
@@ -3353,12 +4487,9 @@ const rules = [
         // may a mixin it applies (`@include`, `@apply`, a Less `.ring()`). In a
         // rule for the resting state they are only the element's look.
         if (rule.parts.every((s) => s.includes(":focus")) && drawsFocusIndicator(rule.body, mixins)) continue;
-        // An outline set again after the removal wins in every state, when it
-        // names a style: `outline: 2px` alone resets the style to none.
-        const later = /\boutline\s*:\s*([^;]*)/i.exec(code.slice(at + 1, rule.end));
-        if (later && /\b(?:solid|dashed|dotted|double|groove|ridge|inset|outset|auto)\b/i.test(later[1]) && !/^(?:0+(?:\.0*)?|\.0+)(?:[a-z]+)?(?![\w.])|\btransparent\b/i.test(later[1])) continue;
-        // Each selector of a list needs its own replacement.
-        if (covers("*", rule) || rule.parts.every((s) => s.includes(":focus-visible") || covers(focusTarget(s), rule))) continue;
+        if (restoresOutline(at, rule.end)) continue;
+        // Each selector of a list needs its own replacement; only `:not(:focus-visible)` exempts itself (#618).
+        if (covers("*", rule) || rule.parts.every((s) => /:not\((?:[^)]*,)?\s*:focus-visible\s*(?:,[^)]*)?\)/.test(s) || covers(focusTarget(s), rule))) continue;
         hits.push(at);
       }
       return hits;
@@ -3416,7 +4547,7 @@ const rules = [
           /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["'`]\s*(?:presentation|none)\s*["'`]\s*\}|(?:presentation|none))\s*$/i.test(
             roleAttr[1],
           );
-        if (!hasAlt && !decorative) hits.push(m.index);
+        if (!hasAlt && !decorative && !hasImageAriaAlternative(tag, m[0].length, stack)) hits.push(m.index);
       }
       return hits;
     },
@@ -3445,37 +4576,54 @@ const rules = [
         const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
         if (close !== -1) wrapped.push([m.index, close]);
       }
-      for (const m of matches(/<(FormControl|FormItem|Field\.Root)(?=[\s/>])/, code)) {
-        const tagClose = tagEnd(code, m.index + m[0].length);
+      // Angular Material's <mat-form-field> wires a <mat-label> to the control
+      // the same way (issue #563).
+      const fieldBudget = { spent: 0 };
+      for (const m of matches(/<(FormControl|FormItem|Field\.Root|mat-form-field)(?=[\s/>])/, code)) {
+        if (fieldBudget.spent > SCAN_BUDGET) break;
+        const tagClose = budgetedTagEnd(code, m.index + m[0].length, fieldBudget);
         if (tagClose === -1 || code[tagClose - 1] === "/") continue;
         let depth = 1;
         let close = -1;
         for (const t of matches(new RegExp(`<(/?)${m[1].replace(".", "\\.")}(?=[\\s/>])`), code.slice(tagClose))) {
+          if (fieldBudget.spent > SCAN_BUDGET) break;
           if (t[1]) {
             if (--depth === 0) { close = tagClose + t.index; break; }
           } else {
-            const end = tagEnd(code, tagClose + t.index + t[0].length);
+            const end = budgetedTagEnd(code, tagClose + t.index + t[0].length, fieldBudget);
             if (end !== -1 && code[end - 1] !== "/") depth++;
           }
         }
+        fieldBudget.spent += (close === -1 ? code.length : close) - tagClose;
         if (close === -1) continue;
         const body = code.slice(tagClose, close);
-        if (!/<(?:FormLabel|Field\.Label)(?=[\s/>])/.test(body)) continue;
+        if (!/<(?:FormLabel|Field\.Label|mat-label)(?=[\s/>])/.test(body)) continue;
         const fields = [...matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, body)].filter((f) => /[\s:]placeholder\s*=/.test(body.slice(f.index, tagEnd(body, f.index + f[0].length))));
         if (fields.length === 1) wrapped.push([m.index, close]);
       }
       const hits = [];
       const budget = { spent: 0 };
+      // Include Angular ARIA bindings (issue #638) and label props on UI components.
+      const labelAttr = /(?:(?:v-bind:|:)?aria-label(?:ledby)?|\[attr\.aria-label(?:ledby)?\]|(label))\s*=/y;
       // shadcn/ui's <Input> and <Textarea> render a bare <input>/<textarea> (issue #495).
       for (const m of matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if (!/[\s:]placeholder\s*=/.test(tag)) continue;
-        if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
-        // HeroUI and Mantine inputs render their own label from a label prop.
-        // Quoted values are blanked first, so placeholder="label=value" is not a label prop.
-        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(tag.replace(/"[^"]*"|'[^']*'/g, '""'))) continue;
+        const component = /^<[IT]/.test(tag);
+        let labelled = false;
+        let previous = "";
+        walkTag(tag, m[0].length, (i, quote) => {
+          if (labelled || /\s/.test(tag[i])) return;
+          const afterEquals = previous === "=";
+          previous = tag[i];
+          if (quote || afterEquals || !/\s/.test(tag[i - 1])) return;
+          labelAttr.lastIndex = i;
+          const attr = labelAttr.exec(tag);
+          if (attr && (!attr[1] || component)) labelled = true;
+        });
+        if (labelled) continue;
         const type = /[\s:]type\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*"([^"]*)"\s*\}|\{\s*'([^']*)'\s*\})/.exec(tag);
         const typeVal = (type?.[1] ?? type?.[2] ?? type?.[3] ?? type?.[4] ?? "").toLowerCase();
         // Hidden and submit inputs need no label; a search input with
@@ -3511,11 +4659,11 @@ const rules = [
     stacks: null,
     message: "\"Oops\" or \"Something went wrong\": no cause, no next step.",
     fix: "Say what failed in the product's words and what the user can do: retry, check the connection, contact support.",
-    find({ code }) {
+    find({ code, stack }) {
       const hits = [];
       for (const m of matches(/\b(?:wh)?oops\b|something went wrong|\boh no\b|\buh[- ]?oh\b|\ban (?:unexpected |unknown )?error (?:has )?occurred\b/i, code)) {
         // Skip internal messages in log calls and error constructors.
-        if (insideLogCall(code, m.index)) continue;
+        if (insideLogCall(code, m.index, stack)) continue;
         hits.push(m.index);
       }
       return hits;
@@ -3529,7 +4677,9 @@ const rules = [
     message: "Marketing filler in the interface.",
     fix: "Say what the screen does in plain words, or delete the line.",
     find({ code }) {
-      const re = /unlock (?:your|the) (?:full )?potential|\bseamless(?:ly)?\b|\beffortless(?:ly)?\b|\bsupercharg\w*|all in one place|\bnext[- ]level\b|\belevate your\b|\bgame[- ]?changer\b|\brevolutioni[sz]\w*|\bunleash\b|\bempower(?:s|ing)? you|\bstreamline your\b|\bcutting[- ]edge\b|\bharness the power\b|\bfast[- ]paced world\b|\bsay goodbye to\b|\ball[- ]in[- ]one\b|\bboost your productivity\b|\btransform the way you\b/i;
+      // game-changing and game-changers are as common as game-changer (#717). The plural needs
+      // the hyphen or space, so the one-word "Gamechangers" stays a name.
+      const re = /unlock (?:your|the) (?:full )?potential|\bseamless(?:ly)?\b|\beffortless(?:ly)?\b|\bsupercharg(?:e|es|ed|ing)\b|all in one place|\bnext[- ]level\b|\belevate your\b|\bgame(?:[- ]?chang(?:er|ing)|[- ]changers)\b|\brevolutioni[sz](?:e|es|ed|ing)\b|\bunleash\b|\bempower(?:s|ing)? you|\bstreamline your\b|\bcutting[- ]edge\b|\bharness the power\b|\bfast[- ]paced world\b|\bsay goodbye to\b|\ball[- ]in[- ]one\b|\bboost your productivity\b|\btransform the way you\b/i;
       const hits = [];
       for (const m of matches(re, code)) {
         // The line up to the match, at most 300 characters back.
@@ -3550,11 +4700,21 @@ const rules = [
         if (/^unleash$/i.test(m[0]) && /\b(?:const|let|var|new)\s+$/.test(before)) continue;
         // An object key or destructured name needs a brace or a key colon, so `Dream, unleash, create.` is copy.
         if (m[0] === "unleash" && (/^\.[A-Za-z_$]/.test(after) || (/\{[^{}]*$/.test(before) && /[{,]\s*$/.test(before) && /^\s*[:,}]/.test(after)))) continue;
-        // `all-in-one` with a `/`, `.`, `-`, `_` or a letter or digit right before
-        // or after it sits inside a URL slug, class name, i18n key or CSS selector,
-        // so it is an identifier, not copy (#475). Only the hyphenated form can sit
-        // inside an identifier, so the space form ("all in one") is left alone.
-        if (/^all-in-one$/i.test(m[0]) && (/[/.\-_A-Za-z0-9]$/.test(before) || /^(?:[/\-_A-Za-z0-9]|\.\w)/.test(after))) continue;
+        // A phrase without a space that sits inside a URL slug, a file path, a class
+        // name, an i18n key or a CSS selector (`/images/seamless-bg.png`,
+        // `.cutting-edge {`, `cutting-edge-banner`) is an identifier, not copy (#475,
+        // #656). A leading `.` only makes it an identifier when a selector, a quoted
+        // key or a declaration follows, and a dot after the phrase is an identifier only
+        // before a lower-case name, so `Fast.Secure.Seamless.Simple.` stays copy.
+        // Phrases with a space ("all in one", "say goodbye to") cannot sit inside an
+        // identifier and are left alone.
+        if (
+          !/\s/.test(m[0]) &&
+          (/[/\-_A-Za-z0-9]$/.test(before) ||
+            /[_\d]|[a-z][A-Z]/.test(m[0]) ||
+            (/\.$/.test(before) && (/^\s*(?:$|[{"'`)\]])/.test(after) || (/^[a-z]/.test(m[0]) && /^\s*[,:;]/.test(after)))) ||
+            /^(?:[/\-_A-Za-z0-9]|\.[a-z_$0-9])/.test(after))
+        ) continue;
         hits.push(m.index);
       }
       return hits;
@@ -3567,12 +4727,15 @@ const rules = [
     stacks: null,
     message: "A greeting spending prime screen space.",
     fix: "Use that space for what a returning user came to do.",
-    find({ code, file }) {
+    find({ code, file, stack }) {
       // Flag the greeting with or without "!": "Welcome back", "Welcome back,
       // Sarah", "Welcome back, {name}", "Welcome back!". Time-of-day greetings
       // ("Good morning", "Good afternoon", "Good evening", "Good ${timeOfDay}")
-      // and "Hello", "Hi", "Hey" count too, but only with a name after the
-      // comma, so a bare "Good morning" or "Hello world" stays quiet. The
+      // and "Welcome", "Hello", "Hi", "Hey" count too, but only with a name
+      // after the comma, so a bare "Good morning" or "Hello world" stays quiet.
+      // Without a comma, "Welcome", "Hello", "Hi" and "Hey" count only before
+      // an interpolated name ("Hi {name}", "Hey ${name}", "Hello \(name)",
+      // "Hi $name"), so "Hi there" and "Hi Sarah" stay quiet (#568). The
       // comma branch only accepts a name (one or two words, or a {expression},
       // ${expression}, Swift \(expression), Kotlin or Dart $name, or an
       // Android %1$s placeholder), so prose after the comma ("Welcome back, we have
@@ -3586,7 +4749,7 @@ const rules = [
       // allowed before that boundary.
       // The name may also be an ERB or EJS output tag.
       const hits = [];
-      for (const m of matches(/\b(?:welcome back\s*(?:,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))?|(?:good (?:morning|afternoon|evening)|good \$\{\w+\}|hello|hi|hey)\s*,\s*(?:\$?\{[^}\n]*\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))(?=(?:\s*[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+)?\s*(?:[!?.]|["'`}]|<|$))/iu, code)) {
+      for (const m of matches(/\b(?:welcome back\s*(?:,\s*(?:\$?\{[^}\n]{0,200}\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?))?|(?:welcome|good (?:morning|afternoon|evening)|good \$\{\w+\}|hello|hi|hey)\s*,\s*(?:\$?\{[^}\n]{0,200}\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>|[A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*)?)|(?:welcome|hello|hi|hey)\s+(?:\$?\{[^}\n]{0,200}\}|\\\((?:[^()\n]|\([^()\n]*\))*\)|\$[A-Za-z_]\w*|%(?:\d+\$)?[sd@]|<%[=-][^%\n]*%>))(?=(?:\s*[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]+)?\s*(?:[!?.]|["'`}]|<|$))/iu, code)) {
         // "World", "there", "everyone" and "all" after the comma are not names,
         // and neither is a self-introduction ("Hi, I'm ...", "Hi, I am ...") (#474).
         const comma = m[0].indexOf(",");
@@ -3599,7 +4762,7 @@ const rules = [
         // In ERB, `<%-` is a trimmed control tag.
         if (m[0].includes("<%-") && !/\.ejs$/i.test(file)) continue;
         // A greeting inside a log call is not shown to a returning user (#474).
-        if (insideLogCall(code, m.index)) continue;
+        if (insideLogCall(code, m.index, stack)) continue;
         hits.push(m.index);
       }
       return hits;
@@ -3613,35 +4776,65 @@ const rules = [
     message: "Button label that does not say what happens.",
     fix: "Use a verb and an object: \"Save address\", \"Send invoice\", \"Book table\".",
     find({ code }) {
-      const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']/i, code)].map((m) => m.index);
+      // headerLabel.text = "Submit" and Compose's Text(text = "Submit") are plain
+      // text, so an assignment counts only on a button (issue #619).
+      const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']/i, code)]
+        .filter((m) => {
+          const before = code.slice(Math.max(0, m.index - 80), m.index);
+          const receiver = /(\w+)\s*[?!]*\s*\.\s*$/.exec(before);
+          if (receiver) return /(?:button|btn)$/i.test(receiver[1]);
+          return !/\b(?:Text|Label)\s*\(\s*$/.test(before);
+        })
+        .map((m) => m.index);
       // Element text counts only inside a button or link, so a "Submit" page
       // heading or a <Text> outside a button stays quiet (issue #501), as the
       // native branches below already do.
-      const buttonTag = /<(a|button|Link|NavLink|RouterLink|router-link|Pressable|Touchable\w*|[A-Za-z][\w.:-]*?(?:button|btn))(?=[\s/>])/gi;
-      for (const m of matches(/>\s*(?:Submit|Click here|Tap here)\s*</i, code)) {
-        const before = code.slice(0, m.index + 1);
-        const opens = [...matches(buttonTag, before)];
-        const enclosed = opens.some((t) => {
-          if (t[1] === "link") return false;
-          const close = tagEnd(code, t.index + t[0].length);
-          if (close === -1 || close > m.index || code[close - 1] === "/") return false;
-          // Still open at the label? Count same-name tags by depth, so a nested
-          // <Pressable>...</Pressable> does not close the outer one. The text
-          // match starts at a ">", which may end a closing tag, so read through it.
-          const name = t[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const segment = code.slice(close + 1, m.index + 1);
-          let depth = 1;
-          for (const tok of matches(new RegExp(`<(/?)${name}(?=[\\s/>])`, "i"), segment)) {
-            if (tok[1]) {
-              if (--depth === 0) return false;
-            } else {
-              const end = tagEnd(segment, tok.index + tok[0].length);
-              if (end !== -1 && segment[end - 1] !== "/") depth++;
+      // The button tags are read once, front to back, with a stack of open elements
+      // per tag name (issue #614). An opening tag counts from its ">", and a closing
+      // tag ends the innermost open one of the same name, so a nested
+      // <Pressable>...</Pressable> does not close the outer one. The text match starts
+      // at a ">", which may end a closing tag, so that tag is read before the label.
+      // This walk has its own budget, so unclosed tags here cannot stop the
+      // <input> and native branches below.
+      const tagBudget = { spent: 0 };
+      const labels = [...matches(/>\s*(?:Submit|Click here|Tap here)\s*</i, code)];
+      if (labels.length) {
+        const buttonTag = /<(\/?)(a|button|Link|NavLink|RouterLink|router-link|Pressable|Touchable\w*|[A-Za-z][\w.:-]*?(?:button|btn))(?=[\s/>])/gi;
+        const events = [];
+        let readTo = code.length;
+        for (const t of matches(buttonTag, code)) {
+          if (tagBudget.spent > SCAN_BUDGET) {
+            readTo = t.index;
+            break;
+          }
+          const name = t[2].toLowerCase();
+          if (t[1]) {
+            events.push({ at: t.index + t[0].length, name, open: false });
+            continue;
+          }
+          const close = budgetedTagEnd(code, t.index + t[0].length, tagBudget);
+          if (close === -1 || code[close - 1] === "/") continue;
+          // A <link> is never a button, but it still nests with a <Link>.
+          events.push({ at: close, name, open: true, button: t[2] !== "link" });
+        }
+        events.sort((a, b) => a.at - b.at);
+        const open = new Map();
+        let openButtons = 0;
+        let next = 0;
+        for (const m of labels) {
+          if (m.index >= readTo) break;
+          for (; next < events.length && events[next].at <= m.index; next++) {
+            const e = events[next];
+            const stack = open.get(e.name) ?? open.set(e.name, []).get(e.name);
+            if (e.open) {
+              stack.push(e.button);
+              if (e.button) openButtons++;
+            } else if (stack.length && stack.pop()) {
+              openButtons--;
             }
           }
-          return true;
-        });
-        if (enclosed) hits.push(m.index);
+          if (openButtons > 0) hits.push(m.index);
+        }
       }
       // An <input type="submit|button"> carries its label in value=. The tag is read to
       // its real end, so `onClick={() => go()}` or `disabled={n > 0}` does not cut it, and
@@ -3670,20 +4863,31 @@ const rules = [
       const hasVagueLabel = (slice) => {
         const first = /^\(\s*["']([^"']+)["']/.exec(slice);
         if (first && isVagueText(first[1])) return true;
-        for (const t of matches(/\b(?:Text|Label)\(\s*["']([^"']+)["']/, slice)) {
+        for (const t of matches(/\b(?:Text|Label)\s*\(\s*(?:text\s*=\s*)?["']([^"']+)["']/, slice)) {
           if (isVagueText(t[1])) return true;
         }
         return false;
       };
       // CupertinoButton, FilledTonalButton and named constructors such as
       // ElevatedButton.icon are buttons too (#471).
-      for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|Button)(?:\.\w+)?\s*\(/, code)) {
+      // Compose and Flutter extended floating action buttons carry text (issue #622).
+      const nativeButton = /\b(?:(ExtendedFloatingActionButton|FloatingActionButton\.extended)|(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|Button)(?:\.\w+)?)\s*\(/;
+      const flutterLabel = /\s*label\s*:\s*/y;
+      const composeText = /\s*text\s*=\s*/y;
+      for (const m of matches(nativeButton, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
-        let end = closeOf(code, open);
-        const lambda = /^\s*\{/.exec(code.slice(end));
-        if (lambda) end = closeOf(code, end + lambda[0].length - 1);
+        const argsEnd = closeOf(code, open);
+        const lambda = /^\s*\{/.exec(code.slice(argsEnd));
+        const end = lambda ? closeOf(code, argsEnd + lambda[0].length - 1) : argsEnd;
         budget.spent += end - m.index;
+        if (m[1]) {
+          const label = m[1] === "FloatingActionButton.extended"
+            ? namedCallArgument(code, open + 1, argsEnd - 1, flutterLabel)
+            : namedCallArgument(code, open + 1, argsEnd - 1, composeText) || code.slice(argsEnd, end);
+          if (hasVagueLabel(label)) hits.push(m.index);
+          continue;
+        }
         const trailingLabel = /^\s*label\s*:\s*\{/.exec(code.slice(end));
         if (trailingLabel) {
           const labelOpen = end + trailingLabel[0].length - 1;
@@ -3705,6 +4909,12 @@ const rules = [
         const labelEnd = closeOf(code, labelOpen);
         if (hasVagueLabel(code.slice(labelOpen, labelEnd))) hits.push(m.index);
       }
+      // UIKit (#567): button.setTitle("Submit", for: .normal) is only ever a
+      // button title. As with Button("..."), only a whole vague string counts,
+      // so "Submit order", NSLocalizedString(...) or a variable stays quiet.
+      for (const m of matches(/\bsetTitle\s*\(\s*"([^"\\]*)"\s*,\s*for\s*:/, code)) {
+        if (isVagueText(m[1])) hits.push(m.index);
+      }
       // Repeated vague link labels (issue #407): a row of "Learn more" /
       // "Read more" links says nothing about where each one goes (WCAG 2.4.4,
       // Link Purpose). One on its own under a clear heading is fine, so the
@@ -3714,31 +4924,82 @@ const rules = [
       // followed by visually hidden text (Learn more<span className="sr-only">
       // about sync</span>), does not count and is never flagged.
       const vagueLabels = [];
+      // Link tags, closing tags and hidden-text classes are read once and followed
+      // alongside the labels, so many labels in one link do not each re-read it
+      // (issue #614).
+      const linkTags = [...matches(/<(a|button|Link|NavLink|RouterLink|router-link)(?=[\s/>])/gi, code)];
+      const closeTags = [...matches(/<\/(?:a|button|Link|NavLink|RouterLink|router-link)\b/i, code)];
+      const fullCloseTags = [...matches(/<\/(?:a|button|Link|NavLink|RouterLink|router-link)\s*>/i, code)];
+      const hiddenText = /(?:class|className)\s*=\s*(?:"[^"]*|'[^']*|\{[^}]*)?(?:sr-only|visually-hidden)/y;
+      const hiddenOpen = /(?:class|className)\s*=\s*(["'{])?/y;
+      const classAt = [...matches(/class/, code)].map((c) => c.index);
+      let nextClass = 0;
+      const linkBudget = { spent: 0 };
+      let nextLink = 0;
+      let enclosing = null;
+      let enclosingEnd = null;
+      let enclosingLabelled = false;
+      let nextClose = 0;
+      let lastClose = null;
+      let nextFullClose = 0;
+      let hiddenEnd = -1;
+      let hiddenFrom = -1;
       for (const m of matches(/>\s*(Learn more|Read more|See more|Details|More)\s*</gi, code)) {
+        if (linkBudget.spent > SCAN_BUDGET) break;
         // The nearest enclosing <a> or <button> opening tag: either the tag
         // whose closing ">" this match starts at, or an outer link/button
         // when the label sits in a nested element.
-        let enclosing = null;
-        for (const t of matches(/<(a|button|Link|NavLink|RouterLink|router-link)(?=[\s/>])/gi, code.slice(0, m.index + 1))) enclosing = t;
-        if (enclosing) {
-          const tagClose = tagEnd(code, enclosing.index + enclosing[0].length);
-          const tag = code.slice(enclosing.index, tagClose === -1 ? undefined : tagClose + 1);
-          // A </a> or </button> between the tag and the label means it is
-          // not the enclosing element after all.
-          if (/<\/(?:a|button|Link|NavLink|RouterLink|router-link)\b/i.test(code.slice(tagClose === -1 ? m.index : tagClose, m.index))) continue;
-          else if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
+        for (; nextLink < linkTags.length && linkTags[nextLink].index + linkTags[nextLink][0].length <= m.index; nextLink++) {
+          enclosing = linkTags[nextLink];
+          enclosingEnd = null;
         }
         if (!enclosing) continue;
+        if (enclosingEnd === null) {
+          // Read once per tag, however many labels it holds.
+          enclosingEnd = budgetedTagEnd(code, enclosing.index + enclosing[0].length, linkBudget);
+          const tag = code.slice(enclosing.index, enclosingEnd === -1 ? undefined : enclosingEnd + 1);
+          enclosingLabelled = /[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag);
+        }
+        // A </a> or </button> between the tag and the label means it is
+        // not the enclosing element after all.
+        for (; nextClose < closeTags.length && closeTags[nextClose].index + closeTags[nextClose][0].length <= m.index; nextClose++) {
+          lastClose = closeTags[nextClose];
+        }
+        if (enclosingEnd !== -1 && lastClose && lastClose.index >= enclosingEnd) continue;
+        if (enclosingLabelled) continue;
         // Visually hidden text after the label gives the link its purpose.
-        // Read up to the enclosing link/button's close tag (or the next
-        // close tag when there is none), so hidden text in a following
-        // sibling element does not exempt the link.
+        // Read up to the enclosing link/button's close tag, so hidden text in a
+        // following sibling element does not exempt the link.
         const labelEnd = m.index + m[0].length - 1;
-        const tailEnd = enclosing
-          ? code.slice(labelEnd).search(/<\/(?:a|button|Link|NavLink|RouterLink|router-link)\s*>/i)
-          : code.slice(labelEnd).search(/<\//);
-        const tail = tailEnd === -1 ? code.slice(labelEnd, labelEnd + 200) : code.slice(labelEnd, labelEnd + tailEnd);
-        if (/(?:class|className)\s*=\s*(?:"[^"]*|'[^']*|\{[^}]*)?(?:sr-only|visually-hidden)/.test(tail)) continue;
+        while (nextFullClose < fullCloseTags.length && fullCloseTags[nextFullClose].index < labelEnd) nextFullClose++;
+        if (nextFullClose === fullCloseTags.length) {
+          if (/(?:class|className)\s*=\s*(?:"[^"]*|'[^']*|\{[^}]*)?(?:sr-only|visually-hidden)/.test(code.slice(labelEnd, labelEnd + 200))) continue;
+        } else {
+          // Every label before one close tag shares the same tail end, so find once
+          // the last place hidden text starts before it. A label is exempt when
+          // that place is after the label.
+          const end = fullCloseTags[nextFullClose].index;
+          if (end !== hiddenEnd) {
+            hiddenEnd = end;
+            hiddenFrom = -1;
+            const text = code.slice(0, end);
+            while (nextClass < classAt.length && classAt[nextClass] < labelEnd) nextClass++;
+            for (let i = nextClass; i < classAt.length && classAt[i] < end; i++) {
+              const x = classAt[i];
+              // Charge what the match reads: up to the closing quote or brace.
+              hiddenOpen.lastIndex = x;
+              const open = hiddenOpen.exec(text);
+              if (!open) continue;
+              const stop = open[1] ? text.indexOf(open[1] === "{" ? "}" : open[1], hiddenOpen.lastIndex) : hiddenOpen.lastIndex;
+              linkBudget.spent += (stop === -1 ? end : stop) - x + 1;
+              if (linkBudget.spent > SCAN_BUDGET) break;
+              hiddenText.lastIndex = x;
+              if (hiddenText.test(text)) hiddenFrom = x;
+            }
+            if (linkBudget.spent > SCAN_BUDGET) break;
+          }
+          if (hiddenFrom >= labelEnd) continue;
+        }
         vagueLabels.push(m.index);
       }
       if (vagueLabels.length >= 2) hits.push(...vagueLabels);
@@ -3749,18 +5010,39 @@ const rules = [
     id: "invented-stat",
     family: "truthfulness",
     severity: "minor",
-    stacks: ["swift", "kotlin", "dart", "js", "web"],
+    stacks: ["swift", "kotlin", "dart", "js", "web", "xml"],
     message: "Hard-coded statistic in the interface.",
     fix: "Compute it from real data, or mark it as placeholder content. Stat tiles with invented numbers mislead users.",
-    find({ code }) {
+    find({ code, stack }) {
       // A number with %, k, M or + shown as text: JSX text, Text("..."), or a
       // value/stat field in a data literal. Widths and other style values are not text.
-      const stat = String.raw`[+↑↓]?\d{1,3}(?:[.,]\d{1,3})*\s*(?:%|[kKM]\+?|\+)`;
+      // Issue #641: allow currency prefixes ($, €, £, or escaped \$ in Kotlin/Dart).
+      const stat = String.raw`(?:[$€£]|\\\$|[+↑↓])?\d{1,3}(?:[.,]\d{1,3})*\s*(?:%|[kKM]\+?|\+)`;
+      // Issue #586: in Android XML only android:text is shown text; a >98%< match
+      // would also read strings.xml values, and tools:text is preview-only.
+      if (stack === "xml") {
+        const xmlRe = new RegExp(String.raw`\bandroid:text\s*=\s*["']${stat}["']`, "g");
+        return [...matches(xmlRe, code)].map((m) => m.index);
+      }
       const re = new RegExp(
         String.raw`>\s*${stat}\s*<|\bText\(\s*(?:text\s*=\s*)?["']${stat}["']|\b(?:value|stat|metric|count|total|number|figure)\s*:\s*["']${stat}["']`,
         "g",
       );
-      return [...matches(re, code)].map((m) => m.index);
+      const hits = [];
+      for (const m of matches(re, code)) {
+        if (m[0][0] === ">") {
+          const open = code.lastIndexOf("<", m.index);
+          if (
+            open !== -1 &&
+            /^<\s*(?:option|button)(?=[\s/>])/i.test(code.slice(open, m.index + 1)) &&
+            walkTag(code, open + 1) === m.index
+          ) {
+            continue;
+          }
+        }
+        hits.push(m.index);
+      }
+      return hits;
     },
   },
 ];
@@ -4059,7 +5341,7 @@ function clipSnippet(text) {
 function scanSource(text, file, options = {}) {
   const stack = options.stack || stackForFile(file);
   if (!stack) return [];
-  if (stack === "xml" && !/<(?:LinearLayout|ConstraintLayout|TextView|FrameLayout|RelativeLayout|manifest|application|shape|gradient|resources|androidx\.|android\.support\.)/.test(text)) return [];
+  if (stack === "xml" && !/<(?:LinearLayout|ConstraintLayout|TextView|FrameLayout|RelativeLayout|MaterialCardView|CardView|manifest|application|shape|gradient|resources|androidx\.|android\.support\.|com\.google\.android\.material\.)/.test(text)) return [];
   const code = blankComments(blankTemplateComments(text, file), stack);
   const starts = lineStarts(text);
   const lines = text.split("\n");
