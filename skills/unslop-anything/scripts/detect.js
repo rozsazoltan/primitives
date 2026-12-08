@@ -1831,6 +1831,23 @@ function insideLogCall(code, index, stack) {
   return open.includes(true);
 }
 
+// Issue #981: copy shown as a sample inside a <code> or <pre> element that is
+// still open at `index` (a docs page or style guide) is not shown as UI copy.
+// Each tag is checked on its own, so a greeting after a closed </code> still
+// counts, and <preview> or <codeblock-header> are not code tags.
+function insideCodeSample(code, index) {
+  const before = code.slice(0, index);
+  return ["code", "pre"].some((tag) => {
+    let opened = -1;
+    let closed = -1;
+    for (const m of before.matchAll(new RegExp(`<(/?)${tag}(?=[\\s>])`, "gi"))) {
+      if (m[1]) closed = m.index;
+      else opened = m.index;
+    }
+    return opened > closed;
+  });
+}
+
 // Index just past the bracket that closes the one at `open`.
 function closeIndex(text, open, regexes = false) {
   const pairs = { "(": ")", "{": "}", "[": "]" };
@@ -2392,7 +2409,16 @@ function glowLayers(list, stack) {
 
 function isGlowValue(value, stack) {
   if (!value) return false;
-  if (/black|gray|grey|shadow|\.primary\b|label|0x[0-9a-f]{2}000000|#000(?:000)?(?:[0-9a-f]{2})?\b|#000[0-9a-f]\b|rgba?\([\s_]*0(?:[\s_]*,[\s_]*|[\s_]+)0(?:[\s_]*,[\s_]*|[\s_]+)0/i.test(value)) return false;
+  // Issue #977: the neutral names describe the color, not its alpha, so the
+  // arguments of withOpacity(...), withValues(...) and withAlpha(...) are
+  // blanked first: Colors.purple.withOpacity(shadowOpacity) is still purple.
+  let colorOnly = value;
+  for (const m of matches(/\.with(?:Opacity|Values|Alpha)\s*\(/, value)) {
+    const open = m.index + m[0].length - 1;
+    const close = closeOf(value, open);
+    colorOnly = colorOnly.slice(0, open + 1) + " ".repeat(Math.max(0, close - open - 2)) + colorOnly.slice(close - 1);
+  }
+  if (/black|gray|grey|shadow|\.primary\b|label|0x[0-9a-f]{2}000000|#000(?:000)?(?:[0-9a-f]{2})?\b|#000[0-9a-f]\b|rgba?\([\s_]*0(?:[\s_]*,[\s_]*|[\s_]+)0(?:[\s_]*,[\s_]*|[\s_]+)0/i.test(colorOnly)) return false;
   const named = /(?:\.|Colors\.|Color\.|\b)(?:system)?(?:(?:purple|deepPurple|indigo|violet|pink|magenta|fuchsia|lightBlue|blue|cyan|teal|mint|sky)(?:Accent)?|accentColor|accent)\b/i.test(value.replace(/\b(?:red|green|blue|alpha)\s*[:=]/g, ""));
   const hex = hexColors(value, stack).some(isSaturated);
   const rgbRe = /rgba?\([\s_]*(\d+(?:\.\d+)?)(%?)(?:[\s_]*,[\s_]*|[\s_]+)(\d+(?:\.\d+)?)(%?)(?:[\s_]*,[\s_]*|[\s_]+)(\d+(?:\.\d+)?)(%?)/g;
@@ -2487,6 +2513,16 @@ function hasHorizontalArg(call) {
 // List.generate and collection-for eagerly build rows just like .map (issue #470).
 function eagerDartChildren(children) {
   return mapsToList(children) || /\bList\.generate\(|(?:[\[,]|\belse)\s*for\s*\(/.test(children);
+}
+
+// A shrinkWrap builder lays out every row at full height inside a vertical scroll view (issue #976).
+function shrinkWrapDartBuilder(body) {
+  for (const m of matches(/\b(?:ListView|GridView)\.(?:builder|separated)\s*\(/, body)) {
+    const open = m.index + m[0].length - 1;
+    const args = body.slice(open, closeOf(body, open));
+    if (/\bshrinkWrap\s*:\s*true\b/.test(args) && !hasHorizontalArg(args)) return true;
+  }
+  return false;
 }
 
 // Keep the expression's outer syntax while skipping the arguments of each call.
@@ -3021,6 +3057,18 @@ const rules = [
     fix: "Keep it only if it shows a real status the user acts on, with a text label or shape, never color alone. Otherwise delete it.",
     find({ code, stack }) {
       const hits = [];
+      // MUI's <Badge variant="dot" /> and Chakra's <Box boxSize={2} borderRadius="full"
+      // bg="green.500" /> are the same 8px dot.
+      if (stack === "js" || stack === "web") {
+        for (const b of matches(/<Badge\b[^>]*\bvariant\s*=\s*["']dot["']/g, code)) hits.push(b.index);
+        // antd's own stylesheet draws the dot with .ant-badge-status-dot.
+        for (const b of matches(/["'][^"'\n]*\bant-badge-status-dot\b[^"'\n]*["']/g, code)) hits.push(b.index);
+        for (const b of matches(/<Box\b[^>]*\bboxSize\s*=\s*\{\s*2(?:\s*\.\s*0)?\s*\}[^>]*\bborderRadius\s*=\s*["']full["'][^>]*\bbg\s*=\s*["'](?:green|emerald|teal|blue|indigo|purple|red|orange|yellow|pink)\.\d{3}["']/g, code)) hits.push(b.index);
+      }
+      // antd's <Badge status="success" /> draws the same 8px dot before its text.
+      if (stack === "js" || stack === "web") {
+        for (const m of matches(/<Badge\b[^>]*\bstatus\s*=\s*["'](?:success|processing|default|error|warning)["']/g, code)) hits.push(m.index);
+      }
       const small = (n) => n >= 3 && n <= 12;
       if (stack === "js" || stack === "web") {
         // JS style / MUI sx / Vue :style: bare numbers and quoted lengths (issue #578).
@@ -3765,7 +3813,7 @@ const rules = [
             if (eagerCustomScrollSliver(body)) hits.push(m.index);
             continue;
           }
-          if (/children:/.test(body) && eagerDartChildren(body)) hits.push(m.index);
+          if ((/children:/.test(body) && eagerDartChildren(body)) || shrinkWrapDartBuilder(body)) hits.push(m.index);
         }
       }
       return hits;
@@ -3872,7 +3920,8 @@ const rules = [
           spent += close - open;
           if (spent > SCAN_BUDGET || previews.some(([a, b]) => m.index > a && m.index < b)) continue;
           const args = [...expressionItems(source, open + 1, close - 1)];
-          if (args.length === 2 && /^\s*1(?:\.0+)?f\s*$/.test(args[1])) hits.push(m.index);
+          // Kotlin's float suffix is case-insensitive: 1F is the same literal as 1f (issue #980).
+          if (args.length === 2 && /^\s*1(?:\.0+)?[fF]\s*$/.test(args[1])) hits.push(m.index);
         }
       }
       if (stack === "dart") {
@@ -4020,6 +4069,30 @@ const rules = [
           }
           offset += specifier.length + 1;
         }
+      }
+      return [];
+    },
+  },
+  {
+    // A breadcrumb trail is a website pattern: a phone screen shows the page title and a
+    // back button, not the path to it (tells.md, "Website in a phone"). Reported once per
+    // file: the trail is the screen's idea, not each crumb.
+    id: "breadcrumbs-in-app",
+    family: "native-fit",
+    severity: "minor",
+    stacks: ["js", "kotlin", "swift", "dart"],
+    platforms: ["mobile"],
+    message: "Breadcrumbs in a phone app.",
+    fix: "Show the page title and a plain back button. A trail of links belongs to a website.",
+    find({ code }) {
+      // A component usage only: a JSX tag or a Compose/Flutter call, never a declaration
+      // like `interface Breadcrumb {`, `function Breadcrumbs(` or `data class Breadcrumb(`.
+      const decl = /\b(?:interface|class|struct|type|enum|function|fun|data\s+class|const|let|var|val|object|protocol)\s+$/;
+      for (const m of matches(/<Breadcrumbs?\b|<Breadcrumb(?:Item|Link|Separator)\b|\bBreadcrumbs?\s*[({]/, code)) {
+        const before = code.slice(Math.max(0, m.index - 80), m.index);
+        if (decl.test(before)) continue;
+        // One finding per file: the first crumb component is the screen's trail.
+        return [m.index];
       }
       return [];
     },
@@ -4599,11 +4672,48 @@ const rules = [
     id: "decorative-blob",
     family: "looks-generated",
     severity: "minor",
-    stacks: ["js", "web", "css"],
+    stacks: ["js", "web", "css", "swift", "kotlin", "dart"],
     message: "Blurred colored blob behind a hero, the old default decoration.",
     fix: "Remove the blob. If the page needs depth, use a real image or a plain gradient that says something about the product.",
     find({ code, stack }) {
       const hits = [];
+      // The same decoration on a native screen: a colored circle behind content, blurred hard.
+      if (stack === "swift") {
+        // Circle().fill(.indigo.opacity(0.4)).blur(radius: 60) (#982).
+        for (const m of matches(/\b(?:Circle|Ellipse)\s*\(\s*\)/g, code)) {
+          const around = code.slice(m.index, m.index + 300);
+          if (!/\.fill\s*\(/.test(around)) continue;
+          const fill = around.slice(around.indexOf(".fill"), around.indexOf(".fill") + 120);
+          const tinted = isSaturated(fill) || /\.(?:indigo|purple|violet|pink|blue|teal|cyan|fuchsia|mint|orange|red|green|yellow)\b/.test(fill) || /Color\(red:\s*[\d.]+\s*,\s*green:\s*[\d.]+\s*,\s*blue:/.test(fill);
+          if (!tinted) continue;
+          const blur = /\.blur\s*\(\s*radius:\s*(\d+(?:\.\d+)?)/.exec(around);
+          if (blur && +blur[1] >= 20) hits.push(m.index);
+        }
+      }
+      if (stack === "kotlin") {
+        // Box(Modifier.size(240.dp).blur(80.dp).background(Indigo, CircleShape)) (#983).
+        for (const m of matches(/\bBox\s*\(/g, code)) {
+          const around = code.slice(m.index, m.index + 300);
+          const blur = /\.blur\s*\(\s*(\d+(?:\.\d+)?)\.dp/.exec(around);
+          if (!blur || +blur[1] < 20) continue;
+          if (!/\b(?:CircleShape|RoundedCornerShape\(\s*(?:\d{3,}|\.5f)\s*\))/.test(around)) continue;
+          if (!/\.background\s*\(/.test(around)) continue;
+          const bg = around.slice(around.indexOf(".background"));
+          if (!isSaturated(bg.slice(0, 120)) && !/Color\.(?:Indigo|Purple|Violet|Pink|Blue|Fuchsia)/.test(bg)) continue;
+          hits.push(m.index);
+        }
+      }
+      if (stack === "dart") {
+        // ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60), child: circle) (#984).
+        for (const m of matches(/\bImageFiltered\s*\(/g, code)) {
+          const around = code.slice(m.index, m.index + 400);
+          const blur = /ImageFilter\.blur\s*\([^)]*sigmaX:\s*(\d+(?:\.\d+)?)/.exec(around);
+          if (!blur || +blur[1] < 10) continue;
+          if (!/BoxShape\.circle/.test(around)) continue;
+          if (!/Colors\.|Color\(0x/.test(around)) continue;
+          hits.push(m.index);
+        }
+      }
       for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
         const c = m[0];
         if (!/(?<![\w-])(?:absolute|fixed)(?![\w-])/.test(c)) continue;
@@ -4668,7 +4778,16 @@ const rules = [
       // MUI's `theme.transitions.create(...)` defaults to `["all"]` when called
       // with no properties, and also animates everything when passed `"all"` or
       // an array containing `"all"` (#650).
-      const first = matches(/\btransition-all\b|transition(?:-property|Property)?\s*(?:=["'`]|:\s*["'`]?)[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w-])transition:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)|\btransitions\s*\.\s*create\s*\(\s*(?:\)|(["'`])all\1(?=\s*[,)])|\[(?:[^\]]{0,500}?,)?\s*(["'`])all\2(?=\s*[,\]])[^\]]{0,500}?\](?=\s*[,)]))/, code).next();
+      // Tailwind's arbitrary `transition-[all]` and lists holding `all`, like
+      // `transition-[color,all]`, compile to `transition-property: all` (#978).
+      // The class value has to be closed within 500 characters, and `all` has
+      // to start an item (`(?<![^,\[])`), so `transition-[all-sorts]` and
+      // `transition-[background-color]` stay quiet while `transition-[all]`,
+      // `transition-[color,all]` and `transition-[all,var(--props)]` do not.
+      // `_?` covers Tailwind's underscore-for-space escape, as in
+      // `transition-[color,_all]`. Every step is bounded by the 500-character
+      // value, so an unclosed `transition-[` cannot scan to the end of the file.
+      const first = matches(/\btransition-all\b|(?<![\w-])transition-\[(?=[^\]\s"'`]{1,500}\])(?=[^\]\s"'`]{0,500}?(?<![^,\[])_?all_?(?=[,\]]))[^\]\s"'`]{1,500}\]|transition(?:-property|Property)?\s*(?:=["'`]|:\s*["'`]?)[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w-])transition:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)|\btransitions\s*\.\s*create\s*\(\s*(?:\)|(["'`])all\1(?=\s*[,)])|\[(?:[^\]]{0,500}?,)?\s*(["'`])all\2(?=\s*[,\]])[^\]]{0,500}?\](?=\s*[,)]))/, code).next();
       return first.done ? [] : [first.value.index];
     },
   },
@@ -5223,7 +5342,7 @@ const rules = [
       let quotedIdx = 0;
       // MUI and Chakra layout components (Box, Stack, Flex, Grid, Typography) render a div, p or span (#713).
       // A list or description list (an FAQ as <dt onClick>) is no more reachable than an <li> (#849).
-      for (const m of matches(/<(?:div|span|li|ul|ol|dl|dt|dd|td|th|tr|img|a|article|section|h[1-6]|p|header|footer|figure|small|strong|em|b|i|svg|mark|code|time|blockquote|abbr|cite|kbd|samp|sub|sup|del|ins|Box|Stack|Flex|Grid|Typography|Card|Paper)(?=[\s/>])/, code)) {
+      for (const m of matches(/<(?:div|span|li|ul|ol|dl|dt|dd|td|th|tr|img|a|article|section|h[1-6]|p|header|footer|figure|small|strong|em|b|i|svg|mark|code|time|blockquote|abbr|cite|kbd|samp|sub|sup|del|ins|Box|Stack|Flex|Grid|Typography|Card|Paper|List\.Item|Card\.Body|Tabs\.Tab|Menu\.Item|Accordion\.Item)(?=[\s/>])/, code)) {
         while (quotedIdx < quoted.length && quoted[quotedIdx][1] <= m.index) quotedIdx++;
         if (quotedIdx < quoted.length && m.index >= quoted[quotedIdx][0]) continue;
         if (budget.spent > SCAN_BUDGET) break;
@@ -5271,9 +5390,39 @@ const rules = [
         // keyboard- and screen-reader-accessible when it has both an
         // interactive ARIA role and a tabIndex.
         // `data-role` and `data-tabindex` are neither, so a hyphen before the name does not count (#323).
+        // Composite widget roles (listbox, menu, tablist, ...) count too: a focusable
+        // container that moves focus between its items is a keyboard widget (#974).
+        // The role and tabIndex must be this element's own: an element passed in an
+        // attribute (`children={<div role="menu" />}`) or written in another value
+        // (title="tabIndex=0") is not, and a role name must end there, so
+        // "menu-trigger" is not "menu". walkTag tells quoted values and {...}
+        // expressions apart: `names` keeps the tag without them, and `own` keeps
+        // only the value that belongs to role.
+        let own = "";
+        let names = "";
+        let roleValue = false;
+        walkTag(
+          tag,
+          m[0].length,
+          (i, quote) => {
+            const c = tag[i];
+            if (quote) {
+              if (roleValue || c === quote) own += c;
+              return;
+            }
+            if (c === '"' || c === "'") roleValue = /(?<![\w-])role\s*=\s*$/.test(own);
+            own += c;
+            names += c;
+          },
+          (open, close) => {
+            if (/(?<![\w-])role\s*=\s*\{$/.test(own)) own += tag.slice(open, close);
+            own += "}";
+            names += "}";
+          },
+        );
         if (
-          /(?<![\w-])role\s*=\s*["'{`]*\s*(?:button|link|checkbox|menuitem(?:checkbox|radio)?|option|radio|switch|tab|textbox|combobox|gridcell|searchbox|slider|spinbutton|treeitem)\b/.test(tag) &&
-          /(?<![\w-])tab[iI]ndex\s*=/.test(tag)
+          /(?<![\w-])role\s*=\s*["'{`]*\s*(?:button|link|checkbox|menuitem(?:checkbox|radio)?|option|radio|switch|tab|textbox|combobox|gridcell|searchbox|slider|spinbutton|treeitem|listbox|menu|menubar|tablist|radiogroup|tree|treegrid|grid)(?![\w-])/.test(own) &&
+          /(?<![\w-])tab[iI]ndex\s*=/.test(names)
         ) {
           continue;
         }
@@ -5471,8 +5620,9 @@ const rules = [
     stacks: ["js", "web"],
     message: "Image without alt text.",
     fix: "Describe what the image shows, or use alt=\"\" for pure decoration.",
-    find({ code, stack }) {
+    find({ code, stack, file }) {
       const hits = [];
+      const evaluatesBraceAttrs = stack === "js" || /\.(?:svelte|astro)$/i.test(file || "");
       // Nuxt Image renders <NuxtImg> / <NuxtPicture>, also written kebab-case (#203).
       // Vuetify renders <v-img> / <VImg> as an <img> too (#229).
       // Ionic renders <ion-img> / <IonImg> as an <img> too (#235).
@@ -5487,8 +5637,7 @@ const rules = [
       // MUI's <CardMedia component="img"> renders a plain <img> too (#714).
       // <input type="image"> is an image submit button and needs alt the same way (#784).
       const budget = { spent: 0 };
-      for (const m of matches(/<(?:img|enhanced:img|Image|Picture|NuxtImg|NuxtPicture|nuxt-img|nuxt-picture|v-img|VImg|ion-img|IonImg|q-img|QImg|el-image|ElImage|StaticImage|GatsbyImage|p-image|n-image|NImage|a-image|AImage|t-image|TImage|van-image|VanImage|amp-img|AmpImg|AvatarImage|AvatarPrimitive\.Image|Avatar\.Image|CardMedia|input)(?=[\s/>])/, code)) {
-        if (budget.spent > SCAN_BUDGET) break;
+      for (const m of matches(/<(?:img|enhanced:img|Image|Picture|NuxtImg|NuxtPicture|nuxt-img|nuxt-picture|v-img|VImg|ion-img|IonImg|q-img|QImg|el-image|ElImage|StaticImage|GatsbyImage|p-image|n-image|NImage|a-image|AImage|t-image|TImage|van-image|VanImage|amp-img|AmpImg|AvatarImage|AvatarPrimitive\.Image|Avatar\.Image|Avatar|CardMedia|input)(?=[\s/>])/, code)) {        if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         // React Native takes the picture in source= and its label in accessibilityLabel.
@@ -5496,9 +5645,17 @@ const rules = [
         const rnSource = stack !== "web" && rnFile && /\ssource\s*=/.test(tag);
         if ((tag.startsWith("<Image") || tag.startsWith("<Picture")) && !/\ssrc\s*=/.test(tag) && !rnSource) continue;
         if (tag.startsWith("<Avatar.Image") && /\ssource\s*=/.test(tag) && !/\ssrc\s*=/.test(tag)) continue;
+        // MUI's <Avatar src> is an image; <Avatar>AD</Avatar> is initials and draws no picture.
+        if (tag.startsWith("<Avatar") && !tag.startsWith("<Avatar.") && !/\ssrc\s*=/.test(tag)) continue;
         if (tag.startsWith("<CardMedia") && !/\scomponent\s*=\s*(?:"img"|'img'|\{\s*["'`]img["'`]\s*\})/.test(tag)) continue;
         if (tag.startsWith("<input") && !/\stype\s*=\s*(?:"image"|'image'|image(?![\w-]))/i.test(tag)) continue;
-        const stripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
+        // React/JSX, Svelte, and Astro omit attributes whose brace expression is
+        // `undefined`, so `alt={undefined}` renders an <img> with no alt attribute
+        // at all (#975). Plain HTML treats unquoted `{undefined}` as literal text.
+        const rawStripped = tag.replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""');
+        const stripped = evaluatesBraceAttrs
+          ? rawStripped.replace(/\salt\s*=\s*\{\s*undefined\s*\}(?=[\s/>]|$)/g, "")
+          : rawStripped;
         let hasAltShorthand = false;
         let hasSpread = false;
         walkTag(tag, m[0].length, undefined, (open, close) => {
@@ -5508,7 +5665,10 @@ const rules = [
           if (expression.startsWith("...")) hasSpread = true;
         });
         // alt={undefined}, alt={null} and an alt of only whitespace render as no alt at all.
-        const altUndefined = /[\s:]alt\s*=\s*\{\s*(?:undefined|null)\s*\}/.test(tag) || /[\s:]alt\s*=\s*["']\s+["']/.test(tag);
+        // Only JSX, Svelte and Astro evaluate a brace expression: in plain HTML alt={undefined}
+        // is the literal text, and in Svelte a glued suffix (alt={undefined}Chart) makes a string.
+        const altUndefined = (evaluatesBraceAttrs && /[\s:]alt\s*=\s*\{\s*(?:undefined|null)\s*\}(?![\w])/.test(tag))
+          || /[\s:]alt\s*=\s*["']\s+["']/.test(tag);
         const hasAlt = (!altUndefined && /[\s:\[.]alt\]?\s*=/.test(stripped))
           || hasAltShorthand
           || hasSpread
@@ -5584,21 +5744,35 @@ const rules = [
         fieldBudget.spent += (close === -1 ? code.length : close) - tagClose;
         if (close === -1) continue;
         const body = code.slice(tagClose, close);
-        if (!/<(?:FormLabel|Field\.Label|mat-label)(?=[\s/>])/.test(body)) continue;
-        const fields = [...matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, body)].filter((f) => placeholderAttr.test(body.slice(f.index, tagEnd(body, f.index + f[0].length))));
+        if (!/<(?:FormLabel|Field\.Label|mat-label|InputLabel)(?=[\s/>])/.test(body)) continue;
+        const fields = [...matches(/<(?:input|textarea|Input|Textarea|Field(?:\.Input)?|FastField|NumberInput|PasswordInput|DateInput|TimeInput|Input\.(?:TextArea|Search)|TextareaAutosize|InputBase|OutlinedInput|FilledInput|InputTextarea)(?=[\s/>])/, body)].filter((f) => placeholderAttr.test(body.slice(f.index, tagEnd(body, f.index + f[0].length))));
         if (fields.length === 1) wrapped.push([m.index, close]);
+      }
+      // A form item that carries its label as a prop labels the field inside it: antd's
+      // <Form.Item label="Email">, Element's <el-form-item label>, Ant Design Vue's
+      // <a-form-item>, Naive UI's <n-form-item> and TDesign's <t-form-item> (issue #963).
+      for (const m of matches(/<(Form\.Item|FormItem|el-form-item|ElFormItem|a-form-item|AFormItem|n-form-item|NFormItem|t-form-item|TFormItem)(?=[\s/>])/g, code)) {
+        if (fieldBudget.spent > SCAN_BUDGET) break;
+        const tagClose = budgetedTagEnd(code, m.index + m[0].length, fieldBudget);
+        if (tagClose === -1 || code[tagClose - 1] === "/") continue;
+        const tag = code.slice(m.index, tagClose);
+        if (!/\slabel\s*=/.test(tag) || /\slabel\s*=\s*(?:""|'')/.test(tag)) continue;
+        const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
+        fieldBudget.spent += close === -1 ? code.length : close - tagClose;
+        if (close !== -1) wrapped.push([m.index, close]);
       }
       const hits = [];
       const budget = { spent: 0 };
       // Include Angular ARIA bindings (issue #638) and label props on UI components.
       const labelAttr = /(?:(?:v-bind:|:)?aria-label(?:ledby)?|\[attr\.aria-label(?:ledby)?\]|(label))\s*=/y;
       // shadcn/ui's <Input> and <Textarea> render a bare <input>/<textarea> (issue #495).
-      for (const m of matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, code)) {
+      for (const m of matches(/<(?:input|textarea|Input|Textarea|Field(?:\.Input)?|FastField|NumberInput|PasswordInput|DateInput|TimeInput|Input\.(?:TextArea|Search)|TextareaAutosize|InputBase|OutlinedInput|FilledInput|InputTextarea)(?=[\s/>])/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if (!placeholderAttr.test(tag)) continue;
-        const component = /^<[IT]/.test(tag);
+        // Formik's <Field> / <FastField> render a real input and take a label prop.
+        const component = /^<[IT]/.test(tag) || /^<(?:Field(?:\.Input)?|FastField|NumberInput|PasswordInput|DateInput|TimeInput|Input\.(?:TextArea|Search)|TextareaAutosize|InputBase|OutlinedInput|FilledInput|InputTextarea)(?=[\s/>])/.test(tag);
         let labelled = false;
         let previous = "";
         walkTag(tag, m[0].length, (i, quote) => {
@@ -5811,6 +5985,7 @@ const rules = [
         if (m[0].includes("<%-") && !/\.ejs$/i.test(file)) continue;
         // A greeting inside a log call is not shown to a returning user (#474).
         if (insideLogCall(code, m.index, stack)) continue;
+        if (insideCodeSample(code, m.index)) continue;
         hits.push(m.index);
       }
       return hits;
@@ -5831,7 +6006,9 @@ const rules = [
       // in the same file (issue #846), or from the short form once the type is written:
       // `var config: UIButton.Configuration = .filled()` (issue #855).
       const configVars = new Set([...code.matchAll(/\b(?:let|var)\s+(\w+)[^=\n]*=\s*UIButton\.Configuration\.\w+\s*\(/g)].map((c) => c[1]));
-      for (const c of code.matchAll(/\b(?:let|var)\s+(\w+)\s*:\s*UIButton\.Configuration\s*=\s*\.\w+\s*\(/g)) configVars.add(c[1]);
+      // The type may be optional or implicitly unwrapped: the `?` / `!` sits between the
+      // type and the `=` (issue #979).
+      for (const c of code.matchAll(/\b(?:let|var)\s+(\w+)\s*:\s*UIButton\.Configuration[?!]?\s*=\s*\.\w+\s*\(/g)) configVars.add(c[1]);
       const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']/i, code)]
         .filter((m) => {
           const before = code.slice(Math.max(0, m.index - 80), m.index);
@@ -6084,6 +6261,16 @@ const rules = [
         }
         vagueLabels.push(m.index);
       }
+      // The same row on native screens: SwiftUI's Button("Learn more") and Compose's
+      // Text("Learn more"), where the label is a string argument rather than node text
+      // (#985, #986). The family is counted per file like the web labels.
+      for (const m of matches(/\bButton\s*\(\s*"(Learn more|Read more|See more|Details|More)"|\bText\s*\(\s*"(Learn more|Read more|See more|Details|More)"\s*\)/gi, code)) {
+        const label = m[1] ?? m[2];
+        // An aria-label or a trailing sr-only text next to the call still gives the purpose.
+        const around = code.slice(Math.max(0, m.index - 200), m.index + m[0].length + 200);
+        if (/aria-label|accessibilityLabel|contentDescription|sr-only|visually-hidden/.test(around)) continue;
+        if (label) vagueLabels.push(m.index);
+      }
       if (vagueLabels.length >= 2) hits.push(...vagueLabels);
       return hits;
     },
@@ -6171,7 +6358,7 @@ const rules = [
         if (close === -1) continue;
         const inner = code.slice(open + 1, open + close);
         const accents = [];
-        for (const c of matches(/<(span|em|i|strong|b|mark)\b([^<>]*)>([^<>{}]*)<\/\1\s*>/i, inner)) {
+        for (const c of matches(/<(span|em|i|strong|b|mark|u)\b([^<>]*)>([^<>{}]*)<\/\1\s*>/i, inner)) {
           const [, tag, attrs, text] = c;
           if (!/\p{L}{2}/u.test(text) || text.trim().split(/\s+/).length > 6) continue;
           if (/\bbg-clip-text\b|\btext-transparent\b|\bsr-only\b|\bnot-italic\b/.test(attrs)) continue;
@@ -6179,7 +6366,7 @@ const rules = [
           const classes = /(?:class|className)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*["'`]([^"'`]*)["'`]\s*\})/.exec(attrs);
           const classText = classes ? classes[1] ?? classes[2] ?? classes[3] : "";
           const styled = /\bstyle\s*=\s*(?:["'][^"']*\bcolor\s*:|\{\{[^}]*\bcolor\s*:)/i.test(attrs);
-          if (lower === "em" || lower === "i" || lower === "mark" || styled || colorClass.test(` ${classText}`)) accents.push(c);
+          if (lower === "em" || lower === "i" || lower === "mark" || lower === "u" || styled || colorClass.test(` ${classText}`)) accents.push(c);
         }
         if (!accents.length || accents.length > 2) continue;
         let rest = inner;
@@ -6218,7 +6405,7 @@ const rules = [
       const hits = [];
       const inPlaceholder = (index) => /placeholder\w*\s*[=:]\s*\{?\s*["'`][^"'`\n]*$/i.test(code.slice(code.lastIndexOf("\n", index) + 1, index));
       const sources = [
-        /\b(?:i\.)?pravatar\.cc\b|\brandomuser\.me\/api\/portraits\b|\bthispersondoesnotexist\.com\b|\bxsgames\.co\/randomusers\b|\b(?:via\.)?placeholder\.com\b|\bplacehold\.co\b|\bdummyimage\.com\b|\bplacekitten\.com\b|\bpicsum\.photos\b|\bloremflickr\.com\b|\blorem ipsum\b/i,
+        /\b(?:i\.)?pravatar\.cc\b|\brandomuser\.me\/api\/portraits\b|\bthispersondoesnotexist\.com\b|\bxsgames\.co\/randomusers\b|\bavatar\.iran\.liara\.run\b|\bui-avatars\.com\b|\bdicebear\.com\b|\bfakeimg\.pl\b|\blorempixel\.com\b|\bplaceimg\.com\b|\bplacehold\.it\b|\bsource\.unsplash\.com\b|\bplacecage\.com\b|\bstevensegallery\.com\b|\bgenerated\.photos\b|\bfakestoreapi\.com\b|\b(?:via\.)?placeholder\.com\b|\bplacehold\.co\b|\bdummyimage\.com\b|\bplacekitten\.com\b|\bpicsum\.photos\b|\bloremflickr\.com\b|\blorem ipsum\b/i,
         /\b(?:John|Jane) Doe\b|(?<![\w-])Acme\s(?:Inc|Corp|Corporation|Co|Ltd|LLC)\b|(?<![\w.,])\$?(?:123,456|1,234,567)(?![\d,])/,
       ];
       for (const re of sources) {
@@ -6241,7 +6428,7 @@ const rules = [
       const hides = /(?:^|[;\s])(?:opacity\s*:\s*0(?:\.0*)?%?|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?=;|$)/;
       const shows = /(?:^|[;\s])(?:opacity\s*:\s*(?:1(?:\.0*)?|100%)|visibility\s*:\s*visible)\s*(?:!important\s*)?(?=;|$)/;
       const skip = /:(?:hover|focus|active|checked|disabled|empty|not|has|target|placeholder|invalid|focus-within|focus-visible|is|where)\b|::|\[(?:hidden|aria-|data-state|open|x-cloak)|(?:^|[\s.#])(?:html\.)?(?:js|has-js|js-enabled|no-js)(?![\w-])|-(?:enter|leave|appear|exit)(?:-from|-to|-active|-done)?(?![\w-])/i;
-      const reveal = /\.[\w-]*(?:reveal|fade|animate|anim|in-?view|aos|on-?scroll|scroll-?in|slide-?(?:in|up)|stagger|observe)[\w-]*|\[data-(?:aos|animate|reveal|sal|scroll|anim)/i;
+      const reveal = /\.[\w-]*(?:reveal|fade|animate|anim|in-?view|aos|on-?scroll|scroll-?in|slide-?(?:in|up)|stagger|observe|gsap)[\w-]*|\[data-(?:aos|animate|reveal|sal|scroll|anim|gsap)/i;
       const lastCompound = (sel) => sel.trim().split(/\s*[>+~]\s*|\s+/).pop();
       for (const sheet of stylesheets(code, stack)) {
         if (/@starting-style\b|animation-timeline\s*:/.test(sheet.text)) continue;
@@ -6255,6 +6442,8 @@ const rules = [
             if (!s || skip.test(s)) return false;
             const last = lastCompound(s);
             if (!reveal.test(last)) return false;
+            // AOS pairs two different classes: .aos-init hides and .aos-animate shows.
+            if (/\.aos-init\b/i.test(s) && shown.some((t) => /\.aos-animate\b/i.test(t))) return true;
             return shown.some((t) => {
               if (t === s) return false;
               const tLast = lastCompound(t);
@@ -6278,7 +6467,7 @@ const rules = [
     fix: "Animate transform and opacity instead: scaleX for a progress bar, translate for a slide, grid-template-rows for an accordion.",
     find({ code, stack }) {
       const hits = [];
-      const layout = /(?<![\w-])(?:width|height|top|left|right|bottom|margin(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|padding(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?)(?![\w-])/;
+      const layout = /(?<![\w-])(?:width|height|top|left|right|bottom|margin(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|padding(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|inset(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|gap|grid-template-(?:rows|columns))(?![\w-])/;
       for (const m of matches(/(?<![\w-])transition(?:-property)?\s*:\s*([^;{}"'`<>\n]*)/, code)) {
         if (layout.test(m[1])) hits.push(m.index);
       }
@@ -6313,7 +6502,7 @@ const rules = [
       if (!rtl) return [];
       if (/(?<![\w-])(?:rtl|ltr):|\[dir\s*=\s*["']?rtl|:dir\(\s*rtl\s*\)|\bI18nManager\b/.test(code)) return [];
       const hits = [];
-      const physical = /(?<![\w:\[-])-?(?:m[lr]|p[lr]|border-[lr]|rounded-[lr]|rounded-[tb][lr]|scroll-[mp][lr])-[\w.\[\]/]+|(?<![\w:-])(?:text|float)-(?:left|right)(?![\w-])/;
+      const physical = /(?<![\w:\[-])-?(?:m[lr]|p[lr]|border-[lr]|rounded-[lr]|rounded-[tb][lr]|scroll-[mp][lr])-[\w.\[\]/]+|(?<![\w:-])(?:text|float)-(?:left|right)(?![\w-])|(?<![\w:-])-?(?:left|right)-[\w.\[\]/]+/;
       for (const m of matches(/(?:class|className)\s*=\s*(?:\{\s*)?(["'`])([^"'`\n]*)\1/, code)) {
         const hit = physical.exec(m[2]);
         if (hit) {
