@@ -30,6 +30,12 @@ function callee(expression) {
     .replace(/^function\s*\w*\s*\([^()]*\)\s*\{\s*/, "")
     .replace(/^\{\s*/, "")
     .replace(/^(?:await|return|void)\s+/, "");
+  // #1412: a Kotlin method reference keeps its method, vm::save and ::logOut
+  const ref = /^((?:[A-Za-z_$][\w$.]*)?::[A-Za-z_$][\w$]*)/.exec(body);
+  if(ref) {
+    return ref[1];
+  }
+
   const m = /^[!]?\s*([A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*)/.exec(body);
   return m ? m[1].replace(/\?\./g, ".") : null;
 }
@@ -47,8 +53,18 @@ function valueAfter(code, at) {
     }
     return null;
   }
-  const bare = /^\s*([A-Za-z_$][\w$.]*)/.exec(rest);
+  const bare = /^\s*((?:[A-Za-z_$][\w$.]*)?::[A-Za-z_$][\w$]*|[A-Za-z_$][\w$.]*)/.exec(rest);
   return bare ? bare[1] : null;
+}
+
+// valueAfter stops at a Dart closure's parameter list, so read past it here (issue #1355)
+function closureBody(code, at) {
+  const head = /^\([^()]*\)\s*(?:async\s*)?(?:=>|\{)\s*/.exec(code.slice(at, at + 200));
+  if (!head) {
+    return null;
+  }
+
+  return code.slice(at + head[0].length, at + 200);
 }
 
 function extract(text, file) {
@@ -81,9 +97,20 @@ function extract(text, file) {
   };
 
   each(/(?<![\w:-])(?:href|to|routerLink|:href|:to|\[routerLink\])\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
-  each(/\b(?:push|replace|navigate|navigateByUrl)\(\s*\[?\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  each(/(?:\b(?:navigate|navigateByUrl|navigateTo)|(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace))\s*\(\s*\[?\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
 
-  each(/<(?:input|select|textarea|Input|Select|Textarea|TextField|TextInput|Checkbox|Radio|Switch)\b[^<>]*?\bname\s*=\s*\{?\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
+  // SvelteKit's goto, only where it comes from $app/navigation
+  if(/["']\$app\/navigation["']/.test(code)) {
+    each(/(?<![\w$.])goto\s*\(\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  }
+
+  // Flutter's Navigator and go_router (issue #1354)
+  if (stack === "dart") {
+    each(/(?:\bNavigator\s*\.\s*(?:of\s*\([^()]*\)\s*\.\s*)?(?:pushNamed|pushReplacementNamed|pushNamedAndRemoveUntil|popAndPushNamed|restorablePushNamed)\s*\(\s*(?:\w+\s*,\s*)?|(?<![\w$.])(?:context|GoRouter\s*\.\s*of\s*\(\s*\w+\s*\))\s*\.\s*(?:go|push|pushReplacement|replace)\s*\(\s*)["']([^"'\s]+)["']/, (m) => add("link", m[1], m.index));
+  }
+
+  // react-hook-form's Controller, shadcn's FormField, Formik's Field and Ant Design's Form.Item name the field too
+  each(/<(?:(?:input|select|textarea|Input|Select|Textarea|TextField|TextInput|Checkbox|Radio|Switch)\b|(?:FormField|Controller|Field|FastField|Form\.Item|a-form-item)\b(?![.-]))[^<>]*?\bname\s*=\s*\{?\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
   each(/(?<![\w-])(?:formControlName|v-model(?:\.[\w]+)?|\[\(ngModel\)\]|bind:value|bind:checked)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
   each(/\bregister\(\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
 
@@ -94,10 +121,27 @@ function extract(text, file) {
     if (name) add("handler", `${m[1]} ${name}`, m.index);
   });
   if (stack === "swift" || stack === "kotlin" || stack === "dart") {
-    each(/\b(onTapGesture|onLongPressGesture|onPressed|onTap|onLongPress|onChanged|onSubmitted|onClick|action)\b\s*[:=]?\s*(?=[{A-Za-z_(])/, (m) => {
-      const value = valueAfter(code, m.index + m[0].length);
+    // #1433: Compose fields, switches and dialogs take onValueChange, onCheckedChange and onDismissRequest
+    each(/\b(onTapGesture|onLongPressGesture|onPressed|onTap|onLongPress|onChanged|onSubmitted|onClick|onValueChange|onCheckedChange|onDismissRequest|action)\b\s*[:=]?\s*(?=[{A-Za-z_(]|::)/, (m) => {
+      const at = m.index + m[0].length;
+      const value = closureBody(code, at) ?? valueAfter(code, at);
       const name = value == null ? null : callee(value.replace(/^\(\)\s*(?:=>|\{)?\s*/, ""));
       if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
+    });
+  }
+
+  // #1411: SwiftUI's Button("Save") { ... } and Button { ... } label: pass the action as a trailing closure
+  if(stack === "swift") {
+    each(/\bButton\s*(\((?:[^()]|\([^()]*\))*\))?\s*(?=\{)/, (m) => {
+      if(m[1] && /\baction\s*:/.test(m[1])) {
+        return;
+      }
+
+      const value = valueAfter(code, m.index + m[0].length);
+      const name = value == null ? null : callee(value);
+      if(name) {
+        add("handler", `action ${name}`, m.index);
+      }
     });
   }
 
@@ -171,7 +215,7 @@ function main(argv) {
   const fileAt = args.indexOf("--file");
   if (fileAt !== -1) {
     if (!args[fileAt + 1] || args[fileAt + 1].startsWith("--")) {
-      console.error(usage);
+      console.error(`Missing value for --file. Pass the path of the wiring record.\n\n${usage}`);
       return 1;
     }
     recordFile = args[fileAt + 1];
@@ -192,6 +236,10 @@ function main(argv) {
       console.error(e.message);
       return 1;
     }
+    if (!items.some((i) => i.kind === "file")) {
+      console.error(`No supported source files under ${(targets.length ? targets : ["."]).join(", ")}. Nothing was recorded.`);
+      return 1;
+    }
     const record = { version: 1, targets: targets.length ? targets : ["."], items };
     fs.mkdirSync(path.dirname(path.resolve(recordFile)), { recursive: true });
     fs.writeFileSync(recordFile, `${JSON.stringify(record, null, 2)}\n`);
@@ -203,8 +251,19 @@ function main(argv) {
   let record;
   try {
     record = JSON.parse(fs.readFileSync(recordFile, "utf8"));
-  } catch {
-    console.error(`No wiring record at ${recordFile}. Run it without --check before the first edit.`);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      console.error(`No wiring record at ${recordFile}. Run it without --check before the first edit.`);
+    } else if (error instanceof SyntaxError) {
+      console.error(`${recordFile} is not valid JSON. Fix it or restore it before checking the wiring.`);
+    } else {
+      console.error(`Could not read the wiring record at ${recordFile}. ${error.message}`);
+    }
+    return 1;
+  }
+  const validTargets = record?.targets === undefined || (Array.isArray(record.targets) && record.targets.every((t) => typeof t === "string"));
+  if (!record || typeof record !== "object" || Array.isArray(record) || record.version !== 1 || !Array.isArray(record.items) || !validTargets) {
+    console.error(`${recordFile} is not a wiring record, so nothing was checked. Restore it from git or record again before the first edit.`);
     return 1;
   }
   let items;
