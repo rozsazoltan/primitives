@@ -5,7 +5,7 @@
 The packages `agents/marketing-seo/`, `agents/marketing-content/`,
 `agents/marketing-ecommerce/` and `agents/marketing-social-media/` are generated from
 [vectorize-io/self-driving-agents](https://github.com/vectorize-io/self-driving-agents)
-by `scripts/build-marketing-skills.mjs`. Every `.apm/agents/*.agent.md` file
+by `scripts/sync-marketing-skills.mjs`. Every `.apm/agents/*.agent.md` file
 reproduces an upstream agent prompt verbatim, with the upstream commit in its
 first line. Differences are limited to the directory layout and the frontmatter
 each file needs to load as an OpenCode subagent.
@@ -22,7 +22,7 @@ of each `SKILL.md` and its reference index.
 
 `skills/unslop-anything/` and `agents/unslop-anything/` are generated from
 [erkamyaman/unslop-anything](https://github.com/erkamyaman/unslop-anything) by
-`scripts/build-unslop-anything.mjs`. The skill folder is copied verbatim; the
+`scripts/sync-unslop-anything.mjs`. The skill folder is copied verbatim; the
 agent package adds `apm.yml` and one `.apm/agents/unslop-anything.agent.md` whose
 frontmatter and opening lines are derived from the upstream
 `skills/unslop-anything/agents/openai.yaml`, with the upstream commit in a

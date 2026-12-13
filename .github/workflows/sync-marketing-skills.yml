@@ -21,7 +21,7 @@ jobs:
       - name: Regenerate marketing agents
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/build-marketing-skills.mjs
+        run: node scripts/sync-marketing-skills.mjs
       - name: Commit changed packages
         run: |
           paths="agents/marketing-seo agents/marketing-content agents/marketing-ecommerce agents/marketing-social-media"

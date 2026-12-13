@@ -21,7 +21,7 @@ jobs:
       - name: Regenerate skill and agent
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/build-unslop-anything.mjs
+        run: node scripts/sync-unslop-anything.mjs
       - name: Commit changed files
         run: |
           paths="skills/unslop-anything agents/unslop-anything"
