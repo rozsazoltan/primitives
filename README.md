@@ -42,13 +42,15 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | --- | --- |
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
+| `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
 | `skills/unslop-anything` | Find and fix AI-looking UI in mobile and web apps, with a static detector and style references |
 
-Install either skill with APM:
+Install a skill with APM:
 
 ```bash
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
+apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
 ```
 
