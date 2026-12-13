@@ -1,0 +1,21 @@
+---
+name: mengto-workflow
+description: MengTo workflow skills. Reusable agent and project workflows. 5 upstream skills. Read the matching reference before starting.
+---
+
+# MengTo workflow
+
+Upstream: https://github.com/MengTo/Skills/tree/main/agent-skills/workflow  
+Synced from: `f83641b8d988b3fb63e20365fd3d47d9cb29dbb7`
+
+Read only the skill that matches the task. Do not load every reference.
+
+| Skill | Use for | Read |
+| --- | --- | --- |
+| `release-threeui-demo` | Release an interactive web project on ThreeUI with a direct HTML preview, a verified 4K60 MP4, open-source technique skills, and one Fil post with platform variants for X, Threads and LinkedIn. | [SKILL.md](reference/release-threeui-demo/SKILL.md) |
+| `workflow-progress-screenshots` | Show the user real screenshots of the work as it progresses, without being asked. Capture the start, the key moment and the result of every visual change, send them as files with captions as soon as each is ready, and look at every image before sending it. Use on any task with a visible result (UI, pages, games, 3D, charts, motion), when the user says "show me", "screenshots", "keep giving me screenshots" or "where are the screenshots?", and before any report that claims a visual change works. | [SKILL.md](reference/workflow-progress-screenshots/SKILL.md) |
+| `workflow-score-to-target` | Score work out of 10 against a clear rubric, then improve it round by round until every item reaches the target score the user named (for example "get it to 8 out of 10", "bring everything under 6 up to 6+"). Covers anchored rubrics, measurable criteria, independent or blind judging, before/after scorecards, and honest reporting of anything still short. Use whenever the user asks to score, rate, grade or judge something out of 10, names a target score, or asks "what would make this a 9?". | [SKILL.md](reference/workflow-score-to-target/SKILL.md) |
+| `workflow-ship-change` | Ship every change the way the user requires, with the guardrails. Take screenshots of the start, the key moment and the result; give the change its own changelog version with pictures; verify with tests; commit only your own files; merge with the latest main and push as a fast-forward; publish that exact main live; confirm each step; and report measured sizes, asking before any upload over 50 MB. Use at the end of every change (feature, fix, tweak, art, balance, polish) and whenever the user says "ship it", "commit", "push", "merge", "publish", "deploy", "go live" or "update the changelog". Project specifics (hosting, the changelog pipeline, merge conflicts) go in an optional local references/<project>.md next to this skill. | [SKILL.md](reference/workflow-ship-change/SKILL.md) |
+| `workflow-threads-manager` | Oversee the other Claude threads (sessions) working on the same project. Check what each is doing, confirm finished work is merged to main, has its changelog entry with screenshots, and is live, archive threads that are truly done, and restart or flag threads that were cut off. Use when the user says "check threads", "check new changes", "are the threads merged and pushed", "archive the done threads", or asks what the other sessions are up to. Project specifics (changelog format, live site, capture folders) go in an optional local references/<project>.md next to this skill. | [SKILL.md](reference/workflow-threads-manager/SKILL.md) |
+
+Upstream scripts, demos and assets are omitted. If a skill needs one, open its upstream folder.

@@ -27,3 +27,10 @@ jobs:
     uses: ./.github/workflows/sync-unslop-anything.yml
     permissions:
       contents: write
+
+  mengto-skills:
+    needs: unslop-anything
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/sync-mengto-skills.yml
+    permissions:
+      contents: write

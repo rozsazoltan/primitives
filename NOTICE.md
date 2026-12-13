@@ -32,3 +32,23 @@ Upstream is MIT licensed, Copyright (c) 2026 Erkam Yaman. The upstream `LICENSE`
 text applies to these derived files; attribution is kept in every generated
 file. The rest of this repository stays under AGPL-3.0-or-later as described in
 `LICENSE`.
+
+## MengTo/Skills
+
+The packages `skills/mengto-3d/`, `skills/mengto-codex/`,
+`skills/mengto-game-combat/`, `skills/mengto-game-development/`,
+`skills/mengto-illustration/`, `skills/mengto-mac-development/`,
+`skills/mengto-media/`, `skills/mengto-procedural-film/`, `skills/mengto-ui/`,
+`skills/mengto-video-editing/`, `skills/mengto-web-design/` and
+`skills/mengto-workflow/` are generated from
+[MengTo/Skills](https://github.com/MengTo/Skills) by
+`scripts/sync-mengto-skills.mjs`. Each package has a generated `SKILL.md` router
+with the upstream commit in the file, plus copies of upstream `SKILL.md`,
+`REFERENCES.md`, and `references/**`. Upstream `scripts/` directories, demos,
+and large assets are omitted; files kept under `references/` are reproduced
+verbatim.
+
+Upstream is MIT licensed, Copyright (c) 2026 Meng To. The upstream `LICENSE`
+text applies to these derived files; attribution is kept in every generated
+file. The rest of this repository stays under AGPL-3.0-or-later as described in
+`LICENSE`.
