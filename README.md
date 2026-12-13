@@ -74,8 +74,8 @@ demand, and calls one reusable workflow per source, one after another:
 
 | Workflow | Regenerates | Script |
 | --- | --- | --- |
-| `sync-marketing-skills.yml` | `agents/marketing-*` | `scripts/build-marketing-skills.mjs` |
-| `sync-unslop-anything.yml` | `skills/unslop-anything`, `agents/unslop-anything` | `scripts/build-unslop-anything.mjs` |
+| `sync-marketing-skills.yml` | `agents/marketing-*` | `scripts/sync-marketing-skills.mjs` |
+| `sync-unslop-anything.yml` | `skills/unslop-anything`, `agents/unslop-anything` | `scripts/sync-unslop-anything.mjs` |
 | `sync-mengto-skills.yml` | `skills/mengto-*` | `scripts/sync-mengto-skills.mjs` |
 
 Each script accepts `--check` to report drift without writing. To add a source,

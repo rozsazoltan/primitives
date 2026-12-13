@@ -6,7 +6,7 @@
  * Only the directories listed in OWNED are written; every other skill in this
  * repository is left alone. Upstream content is MIT; see NOTICE.md.
  *
- * Usage: node scripts/build-marketing-skills.mjs [--check]
+ * Usage: node scripts/sync-marketing-skills.mjs [--check]
  *   --check  exit 1 when the committed packages differ from upstream
  */
 
@@ -46,7 +46,7 @@ const OWNED = [
   },
 ]
 
-const headers = { accept: "application/vnd.github+json", "user-agent": "rozsazoltan-skills-build" }
+const headers = { accept: "application/vnd.github+json", "user-agent": "rozsazoltan-skills-sync" }
 if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`
 
 async function download(url) {
@@ -100,7 +100,7 @@ author: rozsazoltan
 `
 }
 
-async function build() {
+async function sync() {
   const tree = JSON.parse(await download(`https://api.github.com/repos/${UPSTREAM}/git/trees/${REF}?recursive=1`))
   const sha = tree.sha
   const scratch = await mkdtemp(join(tmpdir(), "marketing-agents-"))
@@ -143,7 +143,7 @@ async function snapshot(base) {
 }
 
 async function main() {
-  const { sha, scratch } = await build()
+  const { sha, scratch } = await sync()
   try {
     const fresh = await snapshot(scratch)
     if (CHECK) {
@@ -151,7 +151,7 @@ async function main() {
       for (const path of committed.keys()) if (!fresh.has(path)) console.log(`stale: ${path}`)
       for (const path of fresh.keys()) if (committed.get(path) !== fresh.get(path)) console.log(`changed: ${path}`)
       const drift = committed.size !== fresh.size || [...fresh.keys()].some((path) => committed.get(path) !== fresh.get(path))
-      console.log(drift ? "Out of date; run scripts/build-marketing-skills.mjs" : "Up to date")
+      console.log(drift ? "Out of date; run scripts/sync-marketing-skills.mjs" : "Up to date")
       process.exitCode = drift ? 1 : 0
       return
     }
