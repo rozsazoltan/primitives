@@ -1,0 +1,8 @@
+name: instruction-writing
+version: 1.0.0
+description: Write always-loaded agent instructions with writing-for-agents.
+author: rozsazoltan
+
+dependencies:
+  apm:
+    - mattpocock/skills/skills/productivity/writing-for-agents
