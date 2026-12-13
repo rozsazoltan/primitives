@@ -1,0 +1,36 @@
+name: Sync MengTo skills
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-mengto-skills
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate MengTo category skills
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/sync-mengto-skills.mjs
+      - name: Commit changed packages
+        run: |
+          paths="skills/mengto-3d skills/mengto-codex skills/mengto-game-combat skills/mengto-game-development skills/mengto-illustration skills/mengto-mac-development skills/mengto-media skills/mengto-procedural-film skills/mengto-ui skills/mengto-video-editing skills/mengto-web-design skills/mengto-workflow"
+          if [ -z "$(git status --porcelain -- $paths)" ]; then
+            echo "No upstream changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $paths
+          git commit -m "chore(mengto): sync skills from MengTo/Skills"
+          git push

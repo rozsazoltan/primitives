@@ -43,6 +43,18 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
+| `skills/mengto-3d` | MengTo 3D: Three.js scenes, materials, lighting, cameras and procedural environments (51 skills) |
+| `skills/mengto-codex` | MengTo Codex: Codex workflows, prompts and agent task patterns (20 skills) |
+| `skills/mengto-game-combat` | MengTo game combat: combat feel, timing, feedback and encounter design (7 skills) |
+| `skills/mengto-game-development` | MengTo game development: systems, levels, mechanics and production workflows (46 skills) |
+| `skills/mengto-illustration` | MengTo illustration: composition, style and image-making workflows (15 skills) |
+| `skills/mengto-mac-development` | MengTo Mac development: native Mac app workflows (3 skills) |
+| `skills/mengto-media` | MengTo media: production, audio and asset workflows (7 skills) |
+| `skills/mengto-procedural-film` | MengTo procedural film: animation and generated sequences (9 skills) |
+| `skills/mengto-ui` | MengTo UI: interface layout, components and interaction design (9 skills) |
+| `skills/mengto-video-editing` | MengTo video editing: pacing, transitions and post-production (12 skills) |
+| `skills/mengto-web-design` | MengTo web design: layout, styling, responsive behavior and landing pages (117 skills) |
+| `skills/mengto-workflow` | MengTo workflow: reusable agent and project workflows (5 skills) |
 | `skills/unslop-anything` | Find and fix AI-looking UI in mobile and web apps, with a static detector and style references |
 
 Install a skill with APM:
@@ -51,6 +63,7 @@ Install a skill with APM:
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
 apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
+apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
 ```
 
@@ -63,10 +76,14 @@ demand, and calls one reusable workflow per source, one after another:
 | --- | --- | --- |
 | `sync-marketing-skills.yml` | `agents/marketing-*` | `scripts/build-marketing-skills.mjs` |
 | `sync-unslop-anything.yml` | `skills/unslop-anything`, `agents/unslop-anything` | `scripts/build-unslop-anything.mjs` |
+| `sync-mengto-skills.yml` | `skills/mengto-*` | `scripts/sync-mengto-skills.mjs` |
 
 Each script accepts `--check` to report drift without writing. To add a source,
 add a script, a reusable workflow with `on: workflow_call`, and a job in
 `sync.yml`.
+
+The MengTo packages copy `SKILL.md`, `REFERENCES.md`, and `references/**` only.
+Upstream `scripts/` directories, demos, and large assets are omitted.
 
 ## Installation
 
