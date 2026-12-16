@@ -253,14 +253,28 @@ function extract(text, file) {
 
   each(/(?<![\w:-])(?:href|to|routerLink|:href|:to|v-bind:href|v-bind:to)\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
   each(/(?<![\w:-])(?:v-bind:|:)(?:href|to)\s*=\s*(?:"\s*'([^'\s{}]+)'\s*"|'\s*"([^"\s{}]+)"\s*')/, (m) => add("link", m[1] ?? m[2], m.index));
+  // htmx declares its request endpoint as an attribute (issue #1755): hx-get, hx-post, hx-put,
+  // hx-patch and hx-delete. The attribute names the URL exactly as href or action does.
+  // #1767: htmx reads the data- prefixed form too (data-hx-post), which keeps the markup valid HTML;
+  // a longer attribute name (x.data-hx-post, x-hx-post) is not htmx's
+  each(/(?<![\w:.-])(?:data-)?hx-(?:get|post|put|patch|delete)\s*=\s*\{?\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
   // a bound [routerLink] value starting with `[` is Angular's array form, read below (issue #1623)
   each(/(?<![\w:-])\[routerLink\]\s*=\s*\{?\s*["'`]([^"'`\s{}[][^"'`\s{}]*)["'`]/, (m) => add("link", m[1], m.index));
   // #1623: [routerLink]="['/orders', id]" links to its first quoted segment
   each(/(?<![\w:-])\[routerLink\]\s*=\s*["']\s*\[\s*["'`]([^"'`\s{}]+)["'`]/, (m) => add("link", m[1], m.index));
-  each(/(?:\b(?:navigate|navigateByUrl|navigateTo)|(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace))\s*\(\s*\[?\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  // #1775: a bound string literal, [routerLink]="'/settings'", is the plain path, as [formControlName] reads it;
+  // an expression like "base + '/edit'" is not
+  each(/(?<![\w:-])\[routerLink\]\s*=\s*(?:"\s*'([^'\s{}]+)'\s*"|'\s*"([^"\s{}]+)"\s*')/, (m) => add("link", m[1] ?? m[2], m.index));
+  each(/(?:\b(?:navigate|navigateByUrl|navigateTo|createUrlTree)|(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace))\s*\(\s*\[?\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
   each(/\bnavigate\s*\(\s*\{\s*to\s*:\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
-  each(/(?<![\w$.])redirect\s*\(\s*["'`](\/[^"'`\s]*)["'`]/, (m) => add("link", m[1], m.index));
-  each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace)\s*\(\s*\{\s*pathname\s*:\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  // #1768: SvelteKit's redirect(303, "/login") passes the status first, and Next.js also has permanentRedirect.
+  // A member call is not one even with a space after the dot (res. redirect), and the path must be the
+  // whole argument, so "/account/" + id records no prefix.
+  each(/(?<![\w$.]|\.\s+)(?:redirect|permanentRedirect)\s*\(\s*(?:\d{3}\s*,\s*)?["'`](\/[^"'`\s]*)["'`](?=\s*[,)])/, (m) => add("link", m[1], m.index));
+  each(/(?<![\w$.])(?:window\.)?location\s*\.\s*(?:assign|replace)\s*\(\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  each(/(?<![\w$.])(?:window\.)?history\s*\.\s*(?:pushState|replaceState)\s*\([^,()]+,[^,()]+,\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  each(/(?<![\w$.])window\s*\.\s*open\s*\(\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
+  each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace)\s*\(\s*\{\s*(?:pathname|name)\s*:\s*["'`]([^"'`\s]+)["'`]/, (m) => add("link", m[1], m.index));
 
   // SvelteKit's goto, only where it comes from $app/navigation
   if(/["']\$app\/navigation["']/.test(code)) {
@@ -269,13 +283,19 @@ function extract(text, file) {
 
   // Flutter's Navigator and go_router (issue #1354)
   if (stack === "dart") {
-    each(/(?:\bNavigator\s*\.\s*(?:of\s*\([^()]*\)\s*\.\s*)?(?:pushNamed|pushReplacementNamed|pushNamedAndRemoveUntil|popAndPushNamed|restorablePushNamed)\s*\(\s*(?:\w+\s*,\s*)?|(?<![\w$.])(?:context|GoRouter\s*\.\s*of\s*\(\s*\w+\s*\))\s*\.\s*(?:go|push|pushReplacement|replace)\s*\(\s*)["']([^"'\s]+)["']/, (m) => add("link", m[1], m.index));
+    each(/(?:\bNavigator\s*\.\s*(?:of\s*\([^()]*\)\s*\.\s*)?(?:pushNamed|pushReplacementNamed|pushNamedAndRemoveUntil|popAndPushNamed|restorablePushNamed)\s*\(\s*(?:\w+\s*,\s*)?|(?<![\w$.])(?:context|GoRouter\s*\.\s*of\s*\(\s*\w+\s*\))\s*\.\s*(?:go|goNamed|push|pushNamed|pushReplacement|pushReplacementNamed|replace|replaceNamed)\s*\(\s*)["']([^"'\s]+)["']/, (m) => add("link", m[1], m.index));
+    // #1769: GetX navigates by route name with Get.toNamed, offNamed, offAllNamed and offAndToNamed;
+    // Get.to(SettingsPage()) takes a widget and names no route. Another object's Get (x.Get, x. Get) is not
+    // GetX's; the string must be the whole argument ('/a' '/b' is one concatenated path) and a `$`
+    // interpolation ('/user/$id') is not a route name.
+    each(/(?<![\w$.]|\.\s+)Get\s*\.\s*(?:toNamed|offNamed|offAllNamed|offAndToNamed)\s*(?:<(?:[^<>()]|<[^<>()]*>)*>\s*)?\(\s*["']([^"'\s$]+)["'](?=\s*[,)])/, (m) => add("link", m[1], m.index));
   }
 
-  // react-hook-form's Controller, shadcn's FormField, Formik's Field and Ant Design's Form.Item name the field too
+  // react-hook-form's Controller, shadcn's FormField, Formik's Field and Ant Design's Form.Item name the field too;
+  // so do React-Bootstrap's Form.Control, Form.Select and Form.Check (issue #1771), not its Form.Label or Form.Group
   let fieldUnclosed = false;
   let fieldEnd = -1;
-  each(/<(?:(?:input|select|textarea|Input|Select|Textarea|TextField|TextInput|Checkbox|Radio|Switch)\b|(?:FormField|Controller|Field|FastField|Form\.Item|a-form-item)\b(?![.-]))/, (m) => {
+  each(/<(?:(?:input|select|textarea|Input|Select|Textarea|TextField|TextInput|Checkbox|Radio|Switch)\b|(?:FormField|Controller|Field|FastField|Form\.Item|Form\.Control|Form\.Select|Form\.Check|a-form-item)\b(?![.-]))/, (m) => {
     if(fieldUnclosed || m.index < fieldEnd) return;
 
     const tag = routeTagProps(code, m.index + m[0].length, "name");
@@ -288,9 +308,13 @@ function extract(text, file) {
     const f = /(?:^|\s)(?:v-bind:|:)?name\s*=\s*(?:\{?\s*["'`]([^"'`]+)["'`]|"\s*'([^']+)'\s*"|'\s*"([^"]+)"\s*')/.exec(tag.top);
     if(f) add("field", f[1] ?? f[2] ?? f[3], m.index);
   });
-  each(/(?<![\w-])(?:formControlName|v-model(?:\.[\w]+)?|\[\(ngModel\)\]|bind:value|bind:checked|bind:group)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
+  each(/(?<![\w-])(?:formControlName|v-model(?::[\w-]+)?(?:\.[\w]+)*|\[\(ngModel\)\]|bind:value|bind:checked|bind:group)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
   each(/(?<![\w-])\[formControlName\]\s*=\s*(?:"\s*'([^'\s{}]+)'\s*"|'\s*"([^"\s{}]+)"\s*')/, (m) => add("field", m[1] ?? m[2], m.index));
   each(/\bregister\(\s*["'`]([^"'`]+)["'`]/, (m) => add("field", m[1], m.index));
+  // #1778: Mantine's form.getInputProps("email") and Formik's formik.getFieldProps("password") spread a field the same way,
+  // and Formik's object form names it too: getFieldProps({ name: "terms", type: "checkbox" }). The string must be the
+  // whole name, so a computed path ("users." + i) records nothing.
+  each(/\b(?:getInputProps\s*\(|getFieldProps\s*\(\s*(?:\{\s*name\s*:\s*)?)\s*["'`]([^"'`]+)["'`](?=\s*[,)}])/, (m) => add("field", m[1], m.index));
 
   // #1628: Qwik's onClick$, Alpine's x-on:click and Livewire's wire:click, as detect's clickable-div reads them.
   // Livewire's own directives (wire:model, wire:key, wire:loading, ...) are not events.
@@ -312,8 +336,13 @@ function extract(text, file) {
     // #1433: Compose fields, switches and dialogs take onValueChange, onCheckedChange and onDismissRequest
     // #1557: Flutter's TextFormField and RefreshIndicator take onFieldSubmitted, onSaved and onRefresh
     // #1555: Compose rows take Modifier.clickable { ... }, and combinedClickable takes onLongClick
-    each(/\b(onTapGesture|onLongPressGesture|onPressed|onTap|onLongPress|onChanged|onSubmitted|onFieldSubmitted|onSaved|onRefresh|onClick|onLongClick|clickable|onValueChange|onCheckedChange|onDismissRequest|action)\b\s*[:=]?\s*(?=[{A-Za-z_(]|::)/, (m) => {
+    // #1773: Flutter's GestureDetector, TextField, PopupMenuButton, NavigationBar and Dismissible take
+    // onDoubleTap, onEditingComplete, onSelected, onDestinationSelected and onDismissed
+    each(/\b(onTapGesture|onLongPressGesture|onPressed|onTap|onDoubleTap|onLongPress|onChanged|onSubmitted|onFieldSubmitted|onEditingComplete|onSaved|onRefresh|onSelected|onDestinationSelected|onDismissed|onClick|onLongClick|clickable|onValueChange|onCheckedChange|onDismissRequest|action)\b\s*[:=]?\s*(?=[{A-Za-z_(]|::)/, (m) => {
       let at = m.index + m[0].length;
+      // a method declaration after its return type or keyword, void onDismissed(int d) { ... } or
+      // fun onClick(v: View) { ... }, is not a callback passed to a widget
+      if (code[at] === "(" && !/[:=]/.test(m[0]) && /[\w$>?\]]\s+$/.test(code.slice(Math.max(0, m.index - 40), m.index))) return;
       if (m[1] === "clickable" || m[1] === "onLongClick") {
         // #1555: clickable is the Modifier call (Modifier.clickable { ... }), not a plain name like a Boolean parameter
         if (m[1] === "clickable" && !/\.\s*$/.test(code.slice(Math.max(0, m.index - 20), m.index))) return;
@@ -340,14 +369,55 @@ function extract(text, file) {
       // by method name: #selector(self.logIn) and #selector(resetPassword(_:)) record logIn and resetPassword
       each(/\baction\s*:\s*#selector\s*\(\s*(?:[A-Za-z_]\w*\s*\.\s*)*([A-Za-z_]\w*)/, (m) => add("handler", `action ${m[1]}`, m.index));
       let ends;
-      each(/\.\s*(onSubmit|refreshable)\b\s*(?=[{(])/, (m) => {
-        const at = m.index + m[0].length;
+      // #1777: a List's .onDelete and .onMove (swipe to delete, drag to reorder) take the action
+      // as perform: name or a trailing closure, whose parameters (`offsets in`) are skipped
+      each(/\.\s*(onSubmit|refreshable|onDelete|onMove)\b\s*(?=[{(])/, (m) => {
+        let at = m.index + m[0].length;
+        if (code[at] === "(" && (m[1] === "onDelete" || m[1] === "onMove")) {
+          const perform = /^\(\s*perform\s*:\s*/.exec(code.slice(at, at + 200));
+          if (!perform) return;
+          at += perform[0].length;
+        }
         if (code[at] !== "{") return handler(m[1], at, m.index);
         ends ??= braceEnds(code);
         const end = ends.get(at);
-        const name = end === undefined ? null : callee(code.slice(at + 1, end));
+        const body = end === undefined ? null : code.slice(at + 1, end).replace(/^\s*(?:\[[^\]]*\]\s*)?(?:\([^()]*\)|[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)?\s*\bin\s+/, "");
+        const name = body == null ? null : callee(body);
         if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
       });
+    }
+    // #1772: an Android View wires its buttons with setOnClickListener and setOnLongClickListener,
+    // a trailing lambda ({ v -> viewModel.logIn() }), a lambda or SAM constructor in the parentheses
+    // (({ v -> ... }), (View.OnClickListener { ... })) or a listener argument ((::openSignUp)).
+    // Braces are paired once, as for .onSubmit, so unclosed lambdas don't rescan each other. String
+    // contents are masked first, as for Flutter's route table, so a listener named in a string is not
+    // read and a brace in a string doesn't move a lambda's end.
+    if (stack === "kotlin" && /setOn(?:Long)?ClickListener/.test(code)) {
+      const masked = code.split("");
+      for (const lit of stringLiterals(code, "kotlin")) {
+        const end = lit.closed ? lit.from + lit.contents.length + (lit.from - lit.start) : lit.from + lit.contents.length;
+        for (let k = lit.start; k < end; k++) if (masked[k] !== "\n") masked[k] = " ";
+      }
+      const text = masked.join("");
+      const ends = braceEnds(text);
+      const listener = /\.\s*(setOnClickListener|setOnLongClickListener)\s*(?=[{(])/g;
+      for (let m; (m = listener.exec(text)); ) {
+        const at = m.index + m[0].length;
+        let open = at;
+        if (text[at] === "(") {
+          const lambda = /^\(\s*(?:[A-Z][\w.]*\s*)?(?=\{)/.exec(text.slice(at, at + 200));
+          if (lambda) open = at + lambda[0].length;
+        }
+        let value;
+        if (text[open] === "{") {
+          const end = ends.get(open);
+          value = end === undefined ? null : text.slice(open + 1, end).replace(/^\s*(?:[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?(?:,\s*[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?)*)?->/, "");
+        } else {
+          value = valueAfter(text, at + 1);
+        }
+        const name = value == null ? null : callee(value);
+        if (name && !/^(?:true|false|null|this)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
+      }
     }
   }
 
@@ -371,8 +441,12 @@ function extract(text, file) {
   }
 
   each(/(?<![\w-])(?:data-testid|data-test-id|data-test|data-cy|testID|testId)\s*=\s*\{?\s*["'`]([^"'`]+)["'`]/, (m) => add("testid", m[1], m.index));
+  each(/(?<![\w-])(?:v-bind:|:)(?:data-testid|data-test-id|data-test|data-cy|testID|testId)\s*=\s*(?:"\s*'([^'\n]+)'\s*"|'\s*"([^"\n]+)"\s*')/, (m) => add("testid", m[1] ?? m[2], m.index));
   each(/\b(?:accessibilityIdentifier|testTag)\s*(?:\(\s*"([^"]+)"|=\s*"([^"]+)")/, (m) => add("testid", m[1] ?? m[2], m.index));
   each(/\b(?:Key|ValueKey)\(\s*["']([^"']+)["']\s*\)/, (m) => add("testid", m[1], m.index));
+  // #1770: in Dart, a typed key, ValueKey<String>('password'), names the same test id; a trailing comma is allowed.
+  // A TypeScript generic call with the same name is not a Flutter key.
+  if (stack === "dart") each(/\b(?:Key|ValueKey)\s*<\s*String\s*>\s*\(\s*["']([^"']+)["']\s*,?\s*\)/, (m) => add("testid", m[1], m.index));
 
   // where a form posts is wiring too: <form action="/login">, <button formAction="/save">
   if(stack === "js" || stack === "web") {
