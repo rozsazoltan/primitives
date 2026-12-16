@@ -4298,6 +4298,22 @@ const rules = [
             break;
           }
         }
+
+        for(const m of matches(/(?<![\w$-])["']?(?:backgroundColor|background)["']?\s*:\s*["'`]([^"'`\n]{3,40})["'`]/, code)) {
+          if(accent(m[1]) && inActionTag(m.index)) {
+            hits.push(m.index);
+            break;
+          }
+        }
+
+        for(const m of matches(/(?<![\w-])style\s*=\s*(["'])([^"'\n]*)\1/i, code)) {
+          if(!inActionTag(m.index)) continue;
+
+          if(cssDeclarations(m[2]).some(([prop, value]) => /^background(?:-color)?$/.test(prop) && accent(value))) {
+            hits.push(m.index);
+            break;
+          }
+        }
       }
       return hits.length ? [Math.min(...hits)] : [];
     },
@@ -4700,7 +4716,10 @@ const rules = [
             if (r.open !== undefined) around = r;
             const w = measure(effective(r.text, "width"));
             if (!small(w)) continue;
-            if (measure(effective(r.text, "height")) !== w) continue;
+            const hDecl = effective(r.text, "height");
+            const aspect = effective(r.text, "aspect-ratio");
+            const square = hDecl ? measure(hDecl) === w : (aspect && /^1(?:\s*\/\s*1)?$/i.test(aspect.raw));
+            if (!square) continue;
             if (round(effective(r.text, "border-radius"), w)) hits.push(offset + m.index + m[0].search(/width/i));
           }
         };
