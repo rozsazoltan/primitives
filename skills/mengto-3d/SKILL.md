@@ -6,7 +6,7 @@ description: MengTo 3d skills. Three.js scenes, materials, lighting, cameras and
 # MengTo 3d
 
 Upstream: https://github.com/MengTo/Skills/tree/main/agent-skills/3d  
-Synced from: `f83641b8d988b3fb63e20365fd3d47d9cb29dbb7`
+Synced from: `30252786b11773f8249648198b13e3a5cdf2c408`
 
 Read only the skill that matches the task. Do not load every reference.
 
