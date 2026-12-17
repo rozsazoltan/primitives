@@ -14,7 +14,10 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      # Later sync jobs start after earlier pushes; fetch master's tip, not the trigger commit.
       - uses: actions/checkout@v4
+        with:
+          ref: master
       - uses: actions/setup-node@v4
         with:
           node-version: 22
