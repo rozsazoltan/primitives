@@ -41,8 +41,8 @@ Required fields and allowed values:
 
 Decision rules enforced by `validate-findings.mjs`:
 
-- `decision: "apply"` requires `risk: "auto"`.
-- `decision: "confirm"` cannot use `risk: "never"`.
+- `decision: "apply"` is a proposal, not proof of execution. It requires `risk: "auto"` and a matching non-test source profile outside excluded paths. Only `dead-code`, `comment` and `complexity` qualify.
+- `decision: "confirm"` requires `risk: "confirm"`.
 - `decision: "issue"` requires an `issue` object with non-empty `title`, `reason`, `suggestedAction` and `verification` strings:
   ```json
   {
@@ -58,7 +58,7 @@ Decision rules enforced by `validate-findings.mjs`:
 
 `report.mjs <run-dir>` writes:
 
-- `report.md`: summary counts, scope, applied/confirm/keep/issue sections, check notes and paths to findings.
+- `report.md`: summary counts, scope, proposed edits, confirmation requests, kept items, issues and check hints. Each finding must reference a file in `scope.changedFiles`.
 - `issues.md`: human-readable issue drafts with file, profile, risk, evidence, reason and suggested action.
 - `issues.json`: machine-readable array of the same issue drafts for approval or tracker creation.
 

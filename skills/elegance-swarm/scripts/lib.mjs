@@ -17,6 +17,11 @@ export const defaultExcludes = [
   '**/.elegance-swarm/**',
   '**/.planning/**',
   '**/__generated__/**',
+  '**/generated/**',
+  '*.generated.*',
+  'bun.lock',
+  'bun.lockb',
+  'deno.lock',
   'package-lock.json',
   'pnpm-lock.yaml',
   'yarn.lock',
@@ -92,8 +97,9 @@ export function isExcluded(relPath, extraPatterns = []) {
   return [...defaultExcludes, ...extraPatterns].some((pattern) => matchesGlob(normalized, pattern));
 }
 
-export function isInternalArtifact(relPath) {
-  return normalizeRel(relPath).split('/').includes('.elegance-swarm');
+export function validPath(file) {
+  return typeof file === 'string' && !/^[a-z]:|[\\\0\r\n\uFFFD]/i.test(file)
+    && !file.split('/').some((part) => !part || part === '.' || part === '..');
 }
 
 export function matchProfiles(profiles, relPath) {
@@ -212,10 +218,17 @@ export function validateFinding(finding, profiles) {
     errors.push('file must be a non-empty repository-relative path.');
   } else {
     const normalized = normalizeRel(finding.file);
-    if (path.isAbsolute(normalized) || normalized.startsWith('/') || normalized.endsWith('/')) {
-      errors.push('file must be a repository-relative POSIX file path.');
-    } else if (normalized.split('/').includes('..')) {
+    if (normalized.split('/').includes('..')) {
       errors.push('file must not contain "..".');
+    } else if (!validPath(finding.file)) {
+      errors.push('file must be a repository-relative POSIX file path.');
+    } else if (finding.decision === 'apply') {
+      const matches = matchProfiles(profiles, finding.file);
+      if (!matches.includes(finding.profile) || matches.some((name) => name.startsWith('deps-'))
+          || isExcluded(finding.file) || isTestFile(finding.file)
+          || !['dead-code', 'comment', 'complexity'].includes(finding.category)) {
+        errors.push('Automatic edits require a matching source profile and a safe category outside tests and excluded paths.');
+      }
     }
   }
   if (finding.line !== undefined && (!Number.isInteger(finding.line) || finding.line < 1)) {
@@ -234,8 +247,8 @@ export function validateFinding(finding, profiles) {
   if (finding.decision === 'apply' && finding.risk !== 'auto') {
     errors.push('decision "apply" requires risk "auto".');
   }
-  if (finding.decision === 'confirm' && finding.risk === 'never') {
-    errors.push('decision "confirm" cannot use risk "never".');
+  if (finding.decision === 'confirm' && finding.risk !== 'confirm') {
+    errors.push(`decision "confirm" cannot use risk "${finding.risk}".`);
   }
   if (finding.decision === 'issue') {
     const issue = finding.issue;

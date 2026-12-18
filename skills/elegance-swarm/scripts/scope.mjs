@@ -7,7 +7,7 @@ import {
   loadProfiles,
   matchProfiles,
   matchesGlob,
-  normalizeRel,
+  validPath,
   tryGit,
 } from './lib.mjs';
 
@@ -77,13 +77,6 @@ function readConfig(root) {
   return config;
 }
 
-function lineList(text) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => normalizeRel(line.trim()))
-    .filter(Boolean);
-}
-
 function main() {
   let options;
   try {
@@ -122,7 +115,7 @@ function main() {
   let baseRef = explicitBase;
   let baseCommit = null;
   if (baseRef) {
-    const resolved = tryGit(root, ['rev-parse', '--verify', `${baseRef}^{commit}`]);
+    const resolved = tryGit(root, ['rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`]);
     if (!resolved.ok) {
       console.error(`scope: base ref not found: ${baseRef}`);
       process.exit(2);
@@ -143,30 +136,18 @@ function main() {
   if (baseCommit) {
     if (hasHead) {
       const mb = tryGit(root, ['merge-base', baseCommit, 'HEAD']);
-      mergeBase = mb.ok && mb.output.trim() ? mb.output.trim() : baseCommit;
+      if (!mb.ok) throw new Error(`Cannot determine merge base for ${baseRef} and HEAD.`);
+      mergeBase = mb.output.trim();
     } else {
       mergeBase = baseCommit;
     }
   }
 
-  const changed = new Set();
-  if (mergeBase) {
-    const diff = tryGit(root, ['diff', '--name-only', '--diff-filter=ACMR', mergeBase]);
-    if (!diff.ok) {
-      console.error(`scope: git diff failed: ${diff.stderr}`);
-      process.exit(1);
-    }
-    for (const file of lineList(diff.output)) changed.add(file);
-  } else {
-    const cached = tryGit(root, ['ls-files', '--cached']);
-    if (cached.ok) {
-      for (const file of lineList(cached.output)) changed.add(file);
-    }
-  }
-  const untracked = tryGit(root, ['ls-files', '--others', '--exclude-standard']);
-  if (untracked.ok) {
-    for (const file of lineList(untracked.output)) changed.add(file);
-  }
+  const tracked = mergeBase
+    ? git(root, ['diff', '-z', '--name-only', '--diff-filter=ACMR', mergeBase, '--'])
+    : git(root, ['ls-files', '-z', '--cached']);
+  const untracked = git(root, ['ls-files', '-z', '--others', '--exclude-standard']);
+  const changed = new Set((tracked + untracked).split('\0').filter(Boolean));
 
   const include = config.include ?? [];
   const exclude = config.exclude ?? [];
@@ -176,8 +157,9 @@ function main() {
   const excluded = [];
 
   for (const file of [...changed].sort()) {
+    if (!validPath(file)) throw new Error(`Unsupported Git path: ${JSON.stringify(file)}`);
     const includeOk = include.length === 0 || include.some((pattern) => matchesGlob(file, pattern));
-    if (!includeOk || isExcluded(file, exclude)) {
+    if (!includeOk || isExcluded(file, exclude) || !fs.lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()) {
       excluded.push(file);
     } else {
       changedFiles.push(file);
@@ -220,6 +202,7 @@ function main() {
 
   const scope = {
     root,
+    head: hasHead ? headResult.output.trim() : null,
     base: baseRef ?? null,
     baseCommit,
     mergeBase,
@@ -236,7 +219,7 @@ function main() {
   if (options.out) {
     const outPath = path.isAbsolute(options.out) ? options.out : path.join(root, options.out);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, json);
+    fs.writeFileSync(outPath, json, { flag: 'wx' });
     console.log(
       `scope: wrote ${path.relative(root, outPath)} (${changedFiles.length} file(s), ${slices.length} slice(s), ${profileNames.length} profile(s))`,
     );

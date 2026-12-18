@@ -98,6 +98,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+serde = "1"
 `,
   );
   writeRepoFile(
@@ -146,14 +147,14 @@ printf '%s\\n' "ok"
     {
       id: 'demo-002',
       profile: 'js-ts',
-      category: 'naming',
+      category: 'design-review',
       risk: 'confirm',
       decision: 'confirm',
       file: 'src/legacy.js',
-      line: 13,
-      summary: 'Rename fail to failWithMessage',
-      evidence: ['The exported function name only says fail while the function throws Error with a message'],
-      rationale: 'The function is exported API; keep the rename for owner confirmation.',
+      line: 10,
+      summary: 'Review the numeric input contract of addOne',
+      evidence: ['The expression value + 1 also concatenates strings.'],
+      rationale: 'Do not change behavior. Confirm the intended input type before documenting it.',
       issue: null,
     },
     {
@@ -180,12 +181,12 @@ printf '%s\\n' "ok"
       decision: 'issue',
       file: 'native/Cargo.toml',
       line: 1,
-      summary: 'Review Cargo manifest dependency metadata',
-      evidence: ['The manifest has no direct dependencies; the workspace dependency layout needs owner confirmation'],
+      summary: 'Review potentially unused serde dependency',
+      evidence: ['Cargo.toml lists serde but native/src/lib.rs contains no serde references.'],
       rationale: 'Dependency manifest changes require review and a dedicated verification pass, so do not apply them automatically.',
       issue: {
-        title: 'Review Rust workspace dependency setup',
-        reason: 'Manifest dependency layout is inherited from the workspace template and needs owner review.',
+        title: 'Check whether the native crate needs serde',
+        reason: 'Source search alone does not rule out conditional or generated uses.',
         suggestedAction: 'Confirm the dependency set with cargo test/clippy and remove unused entries in a dedicated change.',
         verification: 'Run cargo test and cargo clippy --all-targets after confirming the workspace dependency set.',
       },
@@ -218,6 +219,7 @@ export function fail(message) {
   runScript('guard-diff.mjs', ['--root', tmp, '--scope', path.join(runDir, 'scope.json')]);
   runScript('report.mjs', [runDir]);
 
+  process.stdout.write('Fixture demo: predefined findings, one scripted edit, no autonomous inspection.\n');
   process.stdout.write(fs.readFileSync(path.join(runDir, 'report.md'), 'utf8'));
   if (keep) {
     process.stdout.write(`\nDemo run directory: ${runDir}\n`);

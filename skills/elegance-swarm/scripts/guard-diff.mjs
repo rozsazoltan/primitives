@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, isExcluded, isInternalArtifact, isTestFile, normalizeRel } from './lib.mjs';
+import { git, isExcluded, isTestFile, tryGit, validPath } from './lib.mjs';
 
 function printHelp() {
   console.log(`Usage: node guard-diff.mjs --scope <scope.json> [options]
@@ -12,6 +12,7 @@ Options:
   --root <dir>     Git repository or directory inside it (default: cwd)
   --scope <file>   scope.json produced by scope.mjs (required)
   --json           Print machine-readable JSON
+  --preflight      Reject existing changes before the first cleanup edit
   -h, --help       Show this help
 `);
 }
@@ -22,6 +23,8 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
       options.help = true;
+    } else if (arg === '--preflight') {
+      options.preflight = true;
     } else if (arg === '--json') {
       options.json = true;
     } else if (arg === '--root' || arg === '--scope') {
@@ -45,16 +48,7 @@ function parseStatusPorcelainZ(output) {
     const token = tokens[i];
     if (!token || token.length < 4) continue;
     const status = token.slice(0, 2);
-    const file = normalizeRel(token.slice(3));
-    let oldFile = null;
-    if (status.includes('R') || status.includes('C')) {
-      const next = tokens[i + 1];
-      if (next) {
-        oldFile = normalizeRel(next);
-        i += 1;
-      }
-    }
-    entries.push({ status, file, oldFile });
+    entries.push({ status, file: token.slice(3) });
   }
   return entries;
 }
@@ -102,10 +96,15 @@ function main() {
     process.exit(1);
   }
 
-  const allowed = new Set(scope.changedFiles.map(normalizeRel));
+  const head = tryGit(root, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  if (scope.root !== root || scope.head !== (head.ok ? head.output.trim() : null)
+      || !scope.changedFiles.every(validPath)) {
+    throw new Error('Invalid scope or repository/HEAD mismatch. Generate a fresh scope.');
+  }
+  const allowed = new Set(scope.changedFiles);
   let statusOutput;
   try {
-    statusOutput = git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+    statusOutput = git(root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
   } catch (error) {
     console.error(`guard-diff: git status failed: ${error.message}`);
     process.exit(1);
@@ -122,18 +121,20 @@ function main() {
     violations.push({ type, path: file, message });
   };
 
-  for (const entry of entries) {
-    for (const file of [entry.file, entry.oldFile].filter(Boolean)) {
-      if (isInternalArtifact(file)) continue;
-      changedPaths.push(file);
-      if (isExcluded(file)) {
-        addViolation('excluded', file, 'excluded generated/vendor/lockfile or configured exclude path');
-      } else if (!allowed.has(file)) {
-        addViolation('out-of-scope', file, 'not listed in scope.changedFiles');
-      }
-      if (entry.status.includes('D') && isTestFile(file)) {
-        addViolation('test-deletion', file, 'test file deletion requires explicit confirmation');
-      }
+  for (const { status, file } of entries) {
+    if (status === '??' && file.startsWith('.elegance-swarm/runs/')) continue;
+    changedPaths.push(file);
+    if (options.preflight) addViolation('dirty', file, 'review only; preserve existing changes');
+    if (isExcluded(file)) {
+      addViolation('excluded', file, 'excluded generated/vendor/lockfile path');
+    } else if (!allowed.has(file)) {
+      addViolation('out-of-scope', file, 'not listed in scope.changedFiles');
+    }
+    if (status.includes('D') && isTestFile(file)) {
+      addViolation('test-deletion', file, 'test file deletion requires explicit confirmation');
+    }
+    if (/[TU]/.test(status) || fs.lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isSymbolicLink()) {
+      addViolation('unsafe', file, 'type change, conflict or symbolic link');
     }
   }
 

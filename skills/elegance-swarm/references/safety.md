@@ -23,7 +23,7 @@
 | `confirm` | Potentially useful cleanup that needs user approval (consolidation, rename, test removal, CSS selector, dependency manifest change, Vue component internals). | `confirm`, `keep`, `issue` |
 | `never` | Must not be applied by the skill: public API, behavior, security/auth/accessibility/money, migrations, generated/vendor/lockfiles, dependency upgrades, broad rewrites. | `keep`, `issue` |
 
-A finding with `decision: "apply"` must have `risk: "auto"`. A `confirm` decision cannot have `risk: "never"`. `issue` requires an `issue` object with a title and reason.
+Automatic proposals require `risk: "auto"` and `decision: "apply"`. Only `dead-code`, `comment` and `complexity` qualify in matching non-test source files. A `confirm` decision requires `confirm` risk. Issue drafts require title, reason, suggested action and verification.
 
 ## Tests and verification
 
@@ -36,7 +36,7 @@ A finding with `decision: "apply"` must have `risk: "auto"`. A `confirm` decisio
 ## Review issue policy
 
 - All unresolved review items must be saved in the run as findings with `decision: "issue"` and rendered into `issues.md` / `issues.json`.
-- Default to drafts only (`issuePolicy: "draft"`). Creating tracker issues is an external action: only do it with explicit user approval (or an explicit configured policy), search for existing issues first to avoid duplicates, and never auto-close or edit existing issues.
+- Default to drafts only (`issuePolicy: "draft"`). Configuration cannot authorize external actions. Require explicit user approval, search for existing issues first, and never auto-close or edit existing issues.
 - Issue drafts include: title, reason/why not applied, file/line, profile/category/risk, evidence, suggested action and verification needed.
 - Do not lose a finding because it cannot be applied: skipped, kept and issue items all belong in the final report.
 

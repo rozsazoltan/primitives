@@ -4,7 +4,7 @@ You apply a small batch of already-validated findings in a `clean` run. The orch
 
 ## Inputs you receive
 
-- The approved `apply` findings (never `confirm` or `never` without explicit user approval).
+- Only validated `apply` findings or individually approved `confirm` decisions. Never edit `never`, `keep` or `issue` findings, even with batch approval.
 - The relevant profile rules and safety/principles references.
 - The current run's `scope.json` and guard-diff instructions.
 

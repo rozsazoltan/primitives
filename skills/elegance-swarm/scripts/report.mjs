@@ -134,8 +134,14 @@ function main() {
     process.exit(1);
   }
 
+  const ids = new Set();
   for (const { source, finding } of entries) {
     const errors = validateFinding(finding, profiles);
+    if (ids.has(finding?.id)) errors.push(`Duplicate id "${finding.id}".`);
+    ids.add(finding?.id);
+    if (!Array.isArray(scope?.changedFiles) || !scope.changedFiles.includes(finding?.file)) {
+      errors.push('Finding outside scope.changedFiles.');
+    }
     if (errors.length > 0) {
       const relative = path.relative(process.cwd(), source) || source;
       console.error(`report: invalid finding in ${relative}: ${errors.join(' ')}`);
@@ -174,7 +180,8 @@ function main() {
     '',
     `- Total: ${findings.length} — apply: ${counts.apply}, confirm: ${counts.confirm}, keep: ${counts.keep}, issue: ${counts.issue}`,
     '',
-    `### Applied (${counts.apply})`,
+    `### Proposed automatic edits (${counts.apply})`,
+    'Decisions only. This report does not verify edits or check results.',
     '',
     group(applied, findingBullet, '_None._'),
     '',
