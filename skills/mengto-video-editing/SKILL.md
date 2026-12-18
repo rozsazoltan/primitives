@@ -6,7 +6,7 @@ description: MengTo video-editing skills. Video editing, pacing, transitions and
 # MengTo video-editing
 
 Upstream: https://github.com/MengTo/Skills/tree/main/agent-skills/video-editing  
-Synced from: `30252786b11773f8249648198b13e3a5cdf2c408`
+Synced from: `d78598e2100ea55bae02f509e84ed9a31c154fd4`
 
 Read only the skill that matches the task. Do not load every reference.
 
