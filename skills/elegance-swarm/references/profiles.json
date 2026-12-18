@@ -1,0 +1,59 @@
+{
+  "profiles": {
+    "js-ts": {
+      "match": ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx"],
+      "checkHints": ["pnpm test", "pnpm exec tsc --noEmit", "pnpm exec eslint ."],
+      "rules": "profiles/js-ts.md"
+    },
+    "vue": {
+      "match": ["*.vue"],
+      "checkHints": ["pnpm test", "pnpm exec vue-tsc --noEmit"],
+      "rules": "profiles/vue.md"
+    },
+    "php": {
+      "match": ["*.php", "*.phtml"],
+      "checkHints": ["composer validate", "vendor/bin/phpunit", "vendor/bin/phpstan analyse"],
+      "rules": "profiles/php.md"
+    },
+    "rust": {
+      "match": ["*.rs"],
+      "checkHints": ["cargo test", "cargo clippy --all-targets", "cargo fmt --check"],
+      "rules": "profiles/rust.md"
+    },
+    "css": {
+      "match": ["*.css", "*.scss", "*.sass", "*.less", "*.pcss"],
+      "checkHints": ["pnpm exec stylelint \"**/*.{css,scss}\""],
+      "rules": "profiles/css.md"
+    },
+    "shell": {
+      "match": ["*.sh", "*.bash", "*.zsh", "*.ksh"],
+      "checkHints": ["shellcheck <changed-files>", "shfmt -d <changed-files>"],
+      "rules": "profiles/shell.md"
+    },
+    "powershell": {
+      "match": ["*.ps1", "*.psm1", "*.psd1"],
+      "checkHints": ["Invoke-ScriptAnalyzer -Path .", "Invoke-Pester"],
+      "rules": "profiles/powershell.md"
+    },
+    "deps-js": {
+      "match": ["package.json"],
+      "checkHints": ["pnpm test", "pnpm exec tsc --noEmit"],
+      "rules": "profiles/deps-js.md"
+    },
+    "deps-php": {
+      "match": ["composer.json"],
+      "checkHints": ["composer validate", "vendor/bin/phpunit"],
+      "rules": "profiles/deps-php.md"
+    },
+    "deps-rust": {
+      "match": ["Cargo.toml"],
+      "checkHints": ["cargo test", "cargo clippy --all-targets"],
+      "rules": "profiles/deps-rust.md"
+    },
+    "general": {
+      "match": [],
+      "checkHints": [],
+      "rules": "profiles/general.md"
+    }
+  }
+}
