@@ -141,6 +141,15 @@ def cmd_docs(api: Api, args) -> int:
     return 0
 
 
+def passage_scores(trace: dict) -> dict[tuple[str | None, int | None], float]:
+    scores = {}
+    for hit in trace.get("hits") or []:
+        score = hit.get("score")
+        if hit.get("result_rank") is not None and isinstance(score, (int, float)):
+            scores[(hit.get("document_id"), hit.get("index"))] = float(score)
+    return scores
+
+
 def cmd_search(api: Api, args) -> int:
     payload = {
         "query": args.query,
@@ -157,13 +166,7 @@ def cmd_search(api: Api, args) -> int:
     if not results:
         print("no results")
         return 0
-    scores: dict[tuple[str | None, int | None], float] = {}
-    for trace_hit in (data.get("trace") or {}).get("hits") or []:
-        if trace_hit.get("result_rank") is None:
-            continue
-        score = trace_hit.get("score")
-        if isinstance(score, (int, float)):
-            scores[(trace_hit.get("document_id"), trace_hit.get("index"))] = float(score)
+    scores = passage_scores(data.get("trace") or {})
     for index, hit in enumerate(results[: args.limit], start=1):
         text = " ".join((hit.get("text") or "").split())
         if not args.full:

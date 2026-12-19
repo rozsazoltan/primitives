@@ -73,12 +73,16 @@ class Api:
         self.token = token
 
     def request(self, method: str, path: str, payload=None):
+        if payload is None:
+            return self._send(method, path)
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        return self._send(method, path, data, "application/json; charset=utf-8")
+
+    def _send(self, method: str, path: str, data: bytes | None = None, content_type: str | None = None):
         url = self.base_url + path
-        data = None
         headers = {"Accept": "application/json"}
-        if payload is not None:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            headers["Content-Type"] = "application/json; charset=utf-8"
+        if content_type:
+            headers["Content-Type"] = content_type
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -110,23 +114,7 @@ class Api:
         )
         chunks.append(content)
         chunks.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
-        url = self.base_url + path
-        headers = {
-            "Accept": "application/json",
-            "Content-Type": f"multipart/form-data; boundary={boundary}",
-        }
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        req = urllib.request.Request(url, data=b"".join(chunks), headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=300) as resp:
-                body = resp.read().decode("utf-8")
-                return json.loads(body) if body else None
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            raise ApiError(f"HTTP {exc.code}: {detail}") from exc
-        except urllib.error.URLError as exc:
-            raise ApiError(f"cannot reach {url}: {exc.reason}") from exc
+        return self._send("POST", path, b"".join(chunks), f"multipart/form-data; boundary={boundary}")
 
     def bank_path(self, bank_id: str, suffix: str = "") -> str:
         return f"/v1/default/knowledge-banks/{urllib.parse.quote(bank_id, safe='')}{suffix}"
@@ -217,16 +205,7 @@ def cmd_ingest(api: Api, args) -> int:
         api.bank_path(args.bank, "/ingest"),
         {"items": items, "async": args.async_},
     )
-    if args.json:
-        print_json(data)
-        return 0
-    print(f"ingested: {', '.join(data.get('document_ids') or []) or '-'}")
-    if data.get("unchanged_document_ids"):
-        print(f"unchanged: {', '.join(data['unchanged_document_ids'])}")
-    if data.get("operation_ids"):
-        print(f"queued operations: {', '.join(data['operation_ids'])}")
-        print("poll with: python scripts/hindsight_kb.py docs " + args.bank)
-    return 0
+    return report_ingest(data, args)
 
 
 def cmd_ingest_file(api: Api, args) -> int:
@@ -246,6 +225,10 @@ def cmd_ingest_file(api: Api, args) -> int:
         path.read_bytes(),
         fields=fields,
     )
+    return report_ingest(data, args)
+
+
+def report_ingest(data: dict, args: argparse.Namespace) -> int:
     if args.json:
         print_json(data)
         return 0
