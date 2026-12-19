@@ -58,7 +58,7 @@ When a page is paywalled, blocked or partly rendered, save the available content
 
 2. Create the document in the shape above. The summary must stand alone for retrieval: specific, concrete and free of marketing fluff. Keep the complete original content below it; do not replace the original with the summary.
 
-3. Choose a stable kebab-case document id from the title or source, without date or version suffixes. Before writing, check the bank with `docs` or `search` when the article may already exist:
+3. Choose a stable, collision-resistant document id in the format `<source>-<YYYY-MM-DD>-<title-slug>`, for example `laravel-news-2026-12-19-stop-putting-everything-in-your-controllers`. Use the canonical hostname without `www.` as `<source>` (or `text` / `image` for pasted or visual input), and the publication date, or capture date when unknown, as `<YYYY-MM-DD>`. If the canonical URL path ends with a stable article id, append it to avoid collisions between same-day articles with similar titles. Before writing, check the bank with `docs` or `search` when the article may already exist:
 
 ```bash
 python scripts/hindsight_kb.py docs dev-knowledge
