@@ -26,6 +26,10 @@ python scripts/hindsight_kb.py search dev-knowledge "<current task keywords>" --
 
 Use `docs dev-knowledge` when the document set is unknown, and add `--tag <topic>` or `--budget high` to narrow or deepen the search. To read a matched article in full, use `python scripts/hindsight_kb.py get-doc dev-knowledge <document-id>`.
 
+### Results and relevance
+
+`search` returns multiple passages ordered best first, not a single answer. Each hit names its document id, filename, tags, and a server retrieval `score` when available, followed by a snippet (`--full` prints the complete hit text). The score is the server's ranking score, not a calibrated probability; use the order plus the passage text to judge relevance. Use `--limit` to cap printed hits, `--max-tokens` for more returned text, and `--tag` to filter.
+
 3. Read the matching passages and judge relevance honestly. Report the bank id, document id, source URL or title when present, and the facts that help the current task. If a saved article conflicts with current code or documentation, say so instead of following it blindly.
 4. Retry limit: make at most two follow-up searches with genuinely different terms after a miss. Stop at the third miss and report the bank and queries checked. A retrieval miss is not proof that the bank is empty; list documents before concluding.
 

@@ -147,6 +147,7 @@ def cmd_search(api: Api, args) -> int:
         "budget": args.budget,
         "max_tokens": args.max_tokens,
         "tags": split_tags(args.tag) or None,
+        "trace": True,
     }
     data = api.request("POST", api.bank_path(args.bank, "/search"), payload)
     if args.json:
@@ -156,11 +157,23 @@ def cmd_search(api: Api, args) -> int:
     if not results:
         print("no results")
         return 0
+    scores: dict[tuple[str | None, int | None], float] = {}
+    for trace_hit in (data.get("trace") or {}).get("hits") or []:
+        if trace_hit.get("result_rank") is None:
+            continue
+        score = trace_hit.get("score")
+        if isinstance(score, (int, float)):
+            scores[(trace_hit.get("document_id"), trace_hit.get("index"))] = float(score)
     for index, hit in enumerate(results[: args.limit], start=1):
         text = " ".join((hit.get("text") or "").split())
         if not args.full:
             text = text[: args.snippet_chars]
-        print(f"[{index}] {hit.get('document_id')} ({hit.get('filename')}) tags={','.join(hit.get('tags') or [])}")
+        score = scores.get((hit.get("document_id"), hit.get("index")))
+        score_text = f" score={score:.3f}" if score is not None else ""
+        print(
+            f"[{index}] {hit.get('document_id')} ({hit.get('filename')}) "
+            f"tags={','.join(hit.get('tags') or [])}{score_text}"
+        )
         print(f"    {text}")
     return 0
 
