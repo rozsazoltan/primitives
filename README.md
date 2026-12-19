@@ -40,6 +40,7 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 
 | Package | Covers |
 | --- | --- |
+| `skills/git-town` | Stack-aware branch sync and shipping, stale branch cleanup, dry runs and undo |
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
@@ -56,15 +57,18 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | `skills/mengto-web-design` | MengTo web design: layout, styling, responsive behavior and landing pages (117 skills) |
 | `skills/mengto-workflow` | MengTo workflow: reusable agent and project workflows (5 skills) |
 | `skills/unslop-anything` | Find and fix AI-looking UI in mobile and web apps, with a static detector and style references |
+| `skills/worktrunk` | Worktree creation, promotion, merging and cleanup with Worktrunk and lazywt on Windows and WSL |
 
 Install a skill with APM:
 
 ```bash
+apm install rozsazoltan/primitives/skills/git-town --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
 apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
 apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
+apm install rozsazoltan/primitives/skills/worktrunk --target opencode
 ```
 
 ## Syncing upstream
