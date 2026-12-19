@@ -52,3 +52,20 @@ Upstream is MIT licensed, Copyright (c) 2026 Meng To. The upstream `LICENSE`
 text applies to these derived files; attribution is kept in every generated
 file. The rest of this repository stays under AGPL-3.0-or-later as described in
 `LICENSE`.
+
+## mariadb-corporation/ai-plugins
+
+`skills/mariadb/` is generated from
+[mariadb-corporation/ai-plugins](https://github.com/mariadb-corporation/ai-plugins)
+by `scripts/sync-mariadb-skills.mjs`. Upstream skill folders under
+`opencode/dev-plugin/skills/` are copied verbatim into
+`skills/mariadb/reference/<skill>/`; the package `SKILL.md` is a generated
+router with the upstream commit. Only `skills/mariadb/` is written.
+
+The upstream plugin is GPL-2.0; its bundled skills are vendored from
+`mariadb-corporation/mariadb-docs/agent-skills`, MariaDB Foundation skills and
+repository-local `additional-skills/` (GPL-2.0), and retain their original
+licenses. The topical layer is MIT licensed, Copyright (c) 2026 Robert Silén.
+Attribution and the upstream commit stay in the generated router; use of these
+files is subject to the upstream terms. The rest of this repository stays under
+AGPL-3.0-or-later as described in `LICENSE`.

@@ -1,0 +1,39 @@
+name: Sync MariaDB skills
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-mariadb-skills
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      # Later sync jobs start after earlier pushes; fetch master's tip, not the trigger commit.
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate MariaDB skills
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/sync-mariadb-skills.mjs
+      - name: Commit changed package
+        run: |
+          paths="skills/mariadb"
+          if [ -z "$(git status --porcelain -- $paths)" ]; then
+            echo "No upstream changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $paths
+          git commit -m "chore(mariadb): sync skills from ai-plugins"
+          git push

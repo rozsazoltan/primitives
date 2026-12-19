@@ -34,3 +34,10 @@ jobs:
     uses: ./.github/workflows/sync-mengto-skills.yml
     permissions:
       contents: write
+
+  mariadb-skills:
+    needs: mengto-skills
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/sync-mariadb-skills.yml
+    permissions:
+      contents: write
