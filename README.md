@@ -42,6 +42,8 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | --- | --- |
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
+| `skills/hindsight-article-memory` | Save articles, links, screenshots or pasted text to the shared `dev-knowledge` bank with a summary and preserved original content |
+| `skills/hindsight-article-recall` | Read-only search of saved `dev-knowledge` articles for references related to the current task |
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
 | `skills/mariadb` | MariaDB agent skills: SQL statements, functions, client tools, connectors, query optimization, migrations, schema management, vector search and Laravel (86 skills) |
 | `skills/mengto-3d` | MengTo 3D: Three.js scenes, materials, lighting, cameras and procedural environments (51 skills) |
@@ -61,6 +63,8 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 Install a skill with APM:
 
 ```bash
+apm install rozsazoltan/primitives/skills/hindsight-article-memory --target opencode
+apm install rozsazoltan/primitives/skills/hindsight-article-recall --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
 apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
