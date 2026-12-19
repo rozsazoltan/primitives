@@ -1,11 +1,11 @@
 ---
 name: hindsight-article-memory
-description: Save a blog post, article, link, screenshot, image, or pasted text as a Hindsight knowledge bank memory with a summary and preserved original content. Use when the user shares useful reading or asks to remember it in the shared dev-knowledge knowledge bank.
+description: Save a blog post, article, link, screenshot, image, or pasted text as a Hindsight knowledge bank memory with a summary and preserved original content. Use when the user shares useful reading, asks to remember it in the shared dev-knowledge knowledge bank, asks to update a saved article from its link, or asks to attach a personal note to it.
 ---
 
 # Hindsight article memory
 
-Capture useful articles and notes into the shared `dev-knowledge` Hindsight knowledge bank through the bundled `scripts/hindsight_kb.py`. Every saved document keeps a concise summary and practical takeaways at the top, followed by the preserved original content.
+Capture useful articles and notes into the shared `dev-knowledge` Hindsight knowledge bank through the bundled `scripts/hindsight_kb.py`. Every saved document keeps a concise summary and practical takeaways at the top, followed by the preserved original content. Re-capturing a link updates the same document; personal notes stay in a dedicated section and are preserved across updates.
 
 ## Requirements
 
@@ -38,6 +38,9 @@ Write English Markdown for the summary and metadata; keep the original content i
 
 ## Practical notes
 <Optional code, APIs, trade-offs, limits or caveats worth recalling. Omit when empty.>
+
+## My notes
+<Optional personal remarks, questions, ideas or applicability notes from the user. Preserve verbatim; omit when empty.>
 
 ## Original content
 <Cleaned original article or verbatim pasted text, including headings, lists, code blocks and links.>
@@ -74,6 +77,8 @@ python scripts/hindsight_kb.py create dev-knowledge
 python scripts/hindsight_kb.py ingest dev-knowledge <temp>/<document-id>.md --document-id <document-id> --tag article --tag <topic>
 ```
 
+When updating an existing document, reuse its document id and pass every existing tag from `get-doc`/`docs`; omitting tags replaces the tag list with only the tags you pass.
+
 If the user supplied an image, PDF or other original file and the server supports that media type, preserve the original file separately with the same article tags:
 
 ```bash
@@ -92,6 +97,14 @@ python scripts/hindsight_kb.py search dev-knowledge "<distinctive query from the
 File uploads are queued: poll `docs` at most five times until every document is `ready`. If the verification search misses, try at most two alternate queries, then report the document id and what was searched.
 
 Completion criterion: `docs` shows every ingested document `ready`, and a representative search returns the article document. Report the bank id, document id, status, tags, source and a one-line summary.
+
+## Updates and notes
+
+Users can ask for an update from a link or attach a personal note later.
+
+- **Update from link**: find the existing document id with `docs` or `search`. If it exists, fetch its current content with `python scripts/hindsight_kb.py get-doc dev-knowledge <document-id>`; keep its `## My notes` section and full tag list. Refetch the canonical URL, regenerate the summary, key points and original content, update the `Captured` date, reuse the same document id, and re-ingest with all existing tags plus any new ones. If the link is not in the bank, save it as a new document.
+- **Attach or append a personal note**: locate the document with `search`/`docs` (or use the document id the user gives). Run `get-doc` to read the current text, add the user's note verbatim under `## My notes` before `## Original content` (create the section if missing), leave the rest unchanged, and re-ingest the same document id with all existing tags. Append new notes after existing ones; do not rewrite, shorten or reorder the user's words.
+- After either action, run the verification commands from step 5 until the document is `ready` and a representative search returns it.
 
 ## Rules
 

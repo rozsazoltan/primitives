@@ -24,7 +24,7 @@ Read-only access to previously saved articles in the shared `dev-knowledge` Hind
 python scripts/hindsight_kb.py search dev-knowledge "<current task keywords>" --limit 5 --full
 ```
 
-Use `docs dev-knowledge` when the document set is unknown, and add `--tag <topic>` or `--budget high` to narrow or deepen the search.
+Use `docs dev-knowledge` when the document set is unknown, and add `--tag <topic>` or `--budget high` to narrow or deepen the search. To read a matched article in full, use `python scripts/hindsight_kb.py get-doc dev-knowledge <document-id>`.
 
 3. Read the matching passages and judge relevance honestly. Report the bank id, document id, source URL or title when present, and the facts that help the current task. If a saved article conflicts with current code or documentation, say so instead of following it blindly.
 4. Retry limit: make at most two follow-up searches with genuinely different terms after a miss. Stop at the third miss and report the bank and queries checked. A retrieval miss is not proof that the bank is empty; list documents before concluding.

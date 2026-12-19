@@ -160,6 +160,21 @@ def cmd_create(api: Api, args) -> int:
     return 0
 
 
+def cmd_get_doc(api: Api, args) -> int:
+    path = api.bank_path(args.bank, f"/documents/{urllib.parse.quote(args.document_id, safe='')}")
+    data = api.request("GET", path)
+    if args.json:
+        print_json(data)
+        return 0
+    print(f"document: {data.get('document_id')}")
+    print(f"filename: {data.get('filename')}")
+    print(f"status: {data.get('status')}")
+    print(f"tags: {','.join(data.get('tags') or [])}")
+    print()
+    print("\n\n".join(p.get("text") or "" for p in data.get("passages") or [] if p.get("text")))
+    return 0
+
+
 def cmd_docs(api: Api, args) -> int:
     query = urllib.parse.urlencode({"limit": args.limit})
     data = api.request("GET", api.bank_path(args.bank, f"/documents?{query}"))
@@ -293,6 +308,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("bank")
     p.add_argument("--limit", type=int, default=100)
     p.set_defaults(func=cmd_docs)
+
+    p = sub.add_parser("get-doc", help="Show one document and its full passage text.")
+    p.add_argument("bank")
+    p.add_argument("document_id")
+    p.set_defaults(func=cmd_get_doc)
 
     p = sub.add_parser("ingest", help="Ingest UTF-8 text files as documents.")
     p.add_argument("bank")
