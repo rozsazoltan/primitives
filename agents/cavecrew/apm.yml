@@ -1,0 +1,4 @@
+name: cavecrew
+version: 1.0.0
+description: Caveman cavecrew subagents for read-only code location, surgical edits and diff review.
+author: rozsazoltan

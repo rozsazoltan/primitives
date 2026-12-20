@@ -41,3 +41,10 @@ jobs:
     uses: ./.github/workflows/sync-mariadb-skills.yml
     permissions:
       contents: write
+
+  caveman-skills:
+    needs: mariadb-skills
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/sync-caveman-skills.yml
+    permissions:
+      contents: write
