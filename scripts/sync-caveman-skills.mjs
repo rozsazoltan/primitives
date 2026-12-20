@@ -182,7 +182,11 @@ async function sync() {
       )
     }
   }
-  for (const pkg of PACKAGES) files.set(`${pkg.dir}/apm.yml`, Buffer.from(manifest(pkg)))
+  const license = await fetchBuffer(`https://raw.githubusercontent.com/${UPSTREAM}/${sha}/LICENSE`)
+  for (const pkg of PACKAGES) {
+    files.set(`${pkg.dir}/apm.yml`, Buffer.from(manifest(pkg)))
+    files.set(`${pkg.dir}/LICENSE`, license)
+  }
 
   return { sha, files }
 }

@@ -83,10 +83,11 @@ apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
 | --- | --- |
 | `commands/caveman` | Slash commands for Caveman modes, commits, review, help, stats and markdown compression |
 
-Install with APM:
+Install the commands together with the skills. `/caveman-compress` requires
+the `caveman-compress` skill from `skills/caveman-skills`.
 
 ```bash
-apm install rozsazoltan/primitives/commands/caveman --target opencode
+apm install rozsazoltan/primitives/commands/caveman rozsazoltan/primitives/skills/caveman-skills --target opencode
 ```
 
 ## Syncing upstream

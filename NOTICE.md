@@ -84,7 +84,8 @@ Claude-style `tools`) and adding `mode: subagent`, with the upstream commit in
 a source comment. The upstream runtime plugin and always-on `AGENTS.md` rule
 are not shipped by these packages.
 
-Upstream is Apache-2.0 licensed, Copyright 2026 Julius Brussee. The upstream
+Upstream is Apache-2.0 licensed, Copyright 2026 Julius Brussee. Each package
+includes the upstream `LICENSE` from the same commit as its files. The upstream
 license terms apply to these derived files; attribution is kept in this notice
 and the upstream commit in generated agent files and sync runs. The rest of
 this repository stays under AGPL-3.0-or-later as described in `LICENSE`.
