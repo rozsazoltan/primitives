@@ -69,3 +69,23 @@ licenses. The topical layer is MIT licensed, Copyright (c) 2026 Robert Silén.
 Attribution and the upstream commit stay in the generated router; use of these
 files is subject to the upstream terms. The rest of this repository stays under
 AGPL-3.0-or-later as described in `LICENSE`.
+
+## JuliusBrussee/caveman
+
+`skills/caveman-skills/`, `commands/caveman/` and `agents/cavecrew/` are
+generated from
+[JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) by
+`scripts/sync-caveman-skills.mjs`. The skill folders selected by upstream's
+OpenCode installer are copied verbatim under `.apm/skills/`; the OpenCode
+command prompts are copied under `.apm/prompts/`; the cavecrew agents are
+adapted to APM OpenCode subagents by keeping the upstream description, dropping
+the other upstream frontmatter fields (`name`, provider-less `model`,
+Claude-style `tools`) and adding `mode: subagent`, with the upstream commit in
+a source comment. The upstream runtime plugin and always-on `AGENTS.md` rule
+are not shipped by these packages.
+
+Upstream is Apache-2.0 licensed, Copyright 2026 Julius Brussee. Each package
+includes the upstream `LICENSE` from the same commit as its files. The upstream
+license terms apply to these derived files; attribution is kept in this notice
+and the upstream commit in generated agent files and sync runs. The rest of
+this repository stays under AGPL-3.0-or-later as described in `LICENSE`.

@@ -24,6 +24,7 @@ An empty directory keeps a `.gitkeep` so the layout stays visible.
 | `agents/marketing-seo` | Search marketing agents for technical SEO, AI citations, app stores, Baidu and video search |
 | `agents/marketing-social-media` | Social media agents for short video, carousels, LinkedIn, Reddit, podcasts and platform strategy |
 | `agents/unslop-anything` | Design audit agent for AI-looking UI and user friction in mobile and web apps |
+| `agents/cavecrew` | Caveman cavecrew subagents for read-only code location, surgical edits and diff review |
 
 Each package deploys OpenCode subagents through APM's `.apm/agents/` layout:
 
@@ -34,12 +35,15 @@ apm install rozsazoltan/primitives/agents/marketing-seo --target opencode
 The agents land in `.opencode/agents/<name>.md` and appear as subagents in the session. The four marketing packages are generated from
 [vectorize-io/self-driving-agents](https://github.com/vectorize-io/self-driving-agents);
 `agents/unslop-anything` from
-[erkamyaman/unslop-anything](https://github.com/erkamyaman/unslop-anything). See [NOTICE.md](NOTICE.md).
+[erkamyaman/unslop-anything](https://github.com/erkamyaman/unslop-anything);
+`agents/cavecrew` from
+[JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman). See [NOTICE.md](NOTICE.md).
 
 ## Skills
 
 | Package | Covers |
 | --- | --- |
+| `skills/caveman-skills` | Caveman communication skills: terse and Classical Chinese modes, commit and review helpers, compression, help, stats and cavecrew delegation (9 skills) |
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
 | `skills/hindsight-article-memory` | Save articles, links, screenshots or pasted text to the shared `dev-knowledge` bank with a summary and preserved original content |
@@ -73,6 +77,19 @@ apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
 ```
 
+## Commands
+
+| Package | Covers |
+| --- | --- |
+| `commands/caveman` | Slash commands for Caveman modes, commits, review, help, stats and markdown compression |
+
+Install the commands together with the skills. `/caveman-compress` requires
+the `caveman-compress` skill from `skills/caveman-skills`.
+
+```bash
+apm install rozsazoltan/primitives/commands/caveman rozsazoltan/primitives/skills/caveman-skills --target opencode
+```
+
 ## Syncing upstream
 
 `.github/workflows/sync.yml` is the single entry point. It runs daily and on
@@ -84,6 +101,7 @@ demand, and calls one reusable workflow per source, one after another:
 | `sync-unslop-anything.yml` | `skills/unslop-anything`, `agents/unslop-anything` | `scripts/sync-unslop-anything.mjs` |
 | `sync-mengto-skills.yml` | `skills/mengto-*` | `scripts/sync-mengto-skills.mjs` |
 | `sync-mariadb-skills.yml` | `skills/mariadb` | `scripts/sync-mariadb-skills.mjs` |
+| `sync-caveman-skills.yml` | `skills/caveman-skills`, `commands/caveman`, `agents/cavecrew` | `scripts/sync-caveman-skills.mjs` |
 
 Each script accepts `--check` to report drift without writing. To add a source,
 add a script, a reusable workflow with `on: workflow_call`, and a job in
@@ -93,6 +111,11 @@ The MengTo packages copy `SKILL.md`, `REFERENCES.md`, and `references/**` only.
 Upstream `scripts/` directories, demos, and large assets are omitted. The
 MariaDB package copies upstream skill folders verbatim under `reference/` and
 generates a router `SKILL.md`.
+
+The Caveman packages mirror the skill, command and cavecrew agent selection of
+upstream's OpenCode installer. The upstream runtime plugin and always-on
+`AGENTS.md` rule are not shipped by APM; use the upstream installer when plugin
+mode tracking is needed.
 
 ## Installation
 

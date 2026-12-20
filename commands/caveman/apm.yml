@@ -1,0 +1,4 @@
+name: caveman-commands
+version: 1.0.0
+description: Slash commands for Caveman modes, commits, review, help, stats and markdown compression.
+author: rozsazoltan
