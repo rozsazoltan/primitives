@@ -6,7 +6,7 @@ description: MengTo procedural-film skills. Procedural film, animation and gener
 # MengTo procedural-film
 
 Upstream: https://github.com/MengTo/Skills/tree/main/agent-skills/procedural-film  
-Synced from: `d78598e2100ea55bae02f509e84ed9a31c154fd4`
+Synced from: `2a56cfca08015f7148be6d9c206674a51ff58e7f`
 
 Read only the skill that matches the task. Do not load every reference.
 

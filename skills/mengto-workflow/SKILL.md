@@ -1,17 +1,18 @@
 ---
 name: mengto-workflow
-description: MengTo workflow skills. Reusable agent and project workflows. 5 upstream skills. Read the matching reference before starting.
+description: MengTo workflow skills. Reusable agent and project workflows. 6 upstream skills. Read the matching reference before starting.
 ---
 
 # MengTo workflow
 
 Upstream: https://github.com/MengTo/Skills/tree/main/agent-skills/workflow  
-Synced from: `d78598e2100ea55bae02f509e84ed9a31c154fd4`
+Synced from: `2a56cfca08015f7148be6d9c206674a51ff58e7f`
 
 Read only the skill that matches the task. Do not load every reference.
 
 | Skill | Use for | Read |
 | --- | --- | --- |
+| `create-project-history` | Create or update a project’s HISTORY.md from the original prompts, decisions, commits, tools, models, plugins, skills, music, voices, assets, open-source projects and URLs studied. Use to recover how a project was built, audit credits or prepare a sourced handoff for a tutorial. | [SKILL.md](reference/create-project-history/SKILL.md) |
 | `release-threeui-demo` | Release an interactive web project on ThreeUI with a direct HTML preview, a verified 4K60 MP4, open-source technique skills, and one Fil post with platform variants for X, Threads and LinkedIn. | [SKILL.md](reference/release-threeui-demo/SKILL.md) |
 | `workflow-progress-screenshots` | Show the user real screenshots of the work as it progresses, without being asked. Capture the start, the key moment and the result of every visual change, send them as files with captions as soon as each is ready, and look at every image before sending it. Use on any task with a visible result (UI, pages, games, 3D, charts, motion), when the user says "show me", "screenshots", "keep giving me screenshots" or "where are the screenshots?", and before any report that claims a visual change works. | [SKILL.md](reference/workflow-progress-screenshots/SKILL.md) |
 | `workflow-score-to-target` | Score work out of 10 against a clear rubric, then improve it round by round until every item reaches the target score the user named (for example "get it to 8 out of 10", "bring everything under 6 up to 6+"). Covers anchored rubrics, measurable criteria, independent or blind judging, before/after scorecards, and honest reporting of anything still short. Use whenever the user asks to score, rate, grade or judge something out of 10, names a target score, or asks "what would make this a 9?". | [SKILL.md](reference/workflow-score-to-target/SKILL.md) |
