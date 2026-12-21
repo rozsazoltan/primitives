@@ -63,6 +63,49 @@ The scene map lists origin, picture in and out, the earliest and latest assigned
 
 Clocks show elapsed time rounded to milliseconds. Frame numbers remain exact. The helper cannot tell if a shot is genuinely new, if the review covered every frame or if the user approved anything. Verify those separately.
 
+## Check proposed cuts against speech and lesson links
+
+Add these optional fields beside `scenes`. Use the original timeline. Each range includes `start` and excludes `end`. A link that opens on the first removed frame needs a new destination. One on the first surviving frame is outside the cut. Use the actual target frame for a jump link. A printed minute and second can round down.
+
+```json
+{
+  "proposedCuts": [{"start": 90, "end": 162}],
+  "lessonLinks": [
+    {"name": "Chapter 2", "at": 90},
+    {"name": "Exercise 3", "at": 162}
+  ]
+}
+```
+
+With the example above, the chapter lands inside the proposed cut. The edit starts inside the supplied caption at 60 fps. Listen to the complete sentence and decide separately where to join the sound. A caption boundary alone cannot establish a clean join. Check the whole line, including speech carried across a picture cut.
+
+Test each proposal on its own. Alternative cuts can overlap. The table identifies earlier overlaps and includes the origin of each picture and crossed cue. It uses only the supplied markers and never opens links. Give markers short public labels. After an approved edit, rebuild all affected times, including the surviving links downstream. Play each destination and confirm the promised action is still there.
+
+### When the dialogue cuts are different
+
+Add an optional `dialogue` list to each picture cut. The intervals describe **omitted** voice samples on the same original frame clock, in order, without overlap. Omit the field when the sound edit is unknown. Use `[]` when testing a picture cut with the sound untouched. For several alternatives, list the same picture range once per alternative.
+
+```json
+{
+  "proposedCuts": [
+    {"start": 90, "end": 162, "dialogue": [{"start": 90, "end": 182}]}
+  ],
+  "presenter": {
+    "canvas": [3840, 2160],
+    "runs": [{"start": 165, "end": 240, "width": 768}]
+  },
+  "lessonLinks": [{"name": "Next exercise", "at": 162}]
+}
+```
+
+The picture returns at frame 162. This voice preview would remove 17 frames of speech track under the visible presenter at frames 165 through 181. Closing each gap independently would place the voice 20 frames early at frame 182 of the source. Check the words at the exercise link. Preserve the face, voice and timing together.
+
+For a paired proposal, use **Together** as the decision for the whole change. A row labeled **scope only** identifies the source material. It never authorizes a component. The decision includes all affected pictures and cues, even when the voice starts in an earlier scene, the presenter is off screen or two timing errors cancel out by the end. A missing presenter record leaves visibility unknown. An empty run list means the reviewer supplied no visible intervals. If no dialogue plan is supplied, the table covers picture only. Leave sound and timing changes open.
+
+**Picture kept if cut to dialogue** is a second test. It lists the parts of a proposed picture omission that would return if the same listening cut were used for both tracks. For example, a menu runs from frame 30 through 59. A voice preview resumes at 49. That leaves 11 frames of the menu. Check those frames at speed. An identifying shot may be useful. An accidental flash needs a different boundary. The check requires at least one dialogue range.
+
+The checker assumes each track closes its own gaps. A link inside a voice cut needs a listening check even if its picture stays. Review offsets at each return. Listen to the exported result with room tone and music. Never fix a mismatch by retiming lips.
+
 ## Check a prompt as it appears
 
 Add these optional fields at the top of a local scene list. Keep private prompt records out of a shared report. The checker prints card numbers and times. Other fields such as captions and issue descriptions can still contain private text.

@@ -33,6 +33,8 @@ Preserve Meng’s recorded face, mouth and lip timing or the exact service rende
 4. Separate **confirmed** defects from **taste** and **needs evidence**. Quote the exact line or point to a visible change. Show the consequence for the viewer. Check for invented facts and prompts, repeated narration or shots, filler, low-resolution sources, distracting zooms, low-effort props and environments, collisions and overlays hiding the action. A score alone cannot clear a scene.
 5. For long cuts, the optional [review helper](references/review-helper.md) finds timing and resolution risks and makes a Markdown queue from captions or an edit list. With on-screen prompts, compare the complete wording with its source and time the readable hold. Protect the only demonstration of a requested step. With measured presenter intervals, check width and runtime separately. Include transitions and every affected scene when routing a fix. It never edits media or grants approval.
 
+Before proposing cuts, check speech at both boundaries and identify chapters, exercises and guide links that land inside them. Give the [review helper](references/review-helper.md) the picture cuts, any separate dialogue omissions, presenter ranges and lesson links. A dialogue preview can skip words from the next on-camera take. For a combined proposal, use the Together row. A component never authorizes an edit. Include shifted voiceovers and locked lines that start before their picture. Preserve the recorded performance.
+
 ## Hand back decisions
 
 Put the most consequential issues first. One decision can cover a repeated problem. List every affected range. Make each existing-scene proposal independently answerable. Include verified strengths worth protecting, new work handled separately and checks still blocked. Link to the exact frame or a short passage when available. Keep a coverage list with a verdict for every scene, including passes and unverified moments.
@@ -43,7 +45,7 @@ Put the most consequential issues first. One decision can cover a repeated probl
 | --- | --- | --- | --- |
 | S1.1 · 00:01.300 | The presenter covers the shadow switch while the instructor clicks it. | Move the presenter to the left margin. Keep the browser framing, performance and timing. | Awaiting approval |
 
-Use stable IDs so the user can say “Apply S1.1, keep S2.1, discuss S4.2.” Preserve rejected and undecided scenes. Continue independent new work while decisions are pending.
+Use stable IDs so the user can say “Apply S1.1, keep S2.1, discuss S4.2.” Tie approval to the exact change and its affected range. If either changes, keep the earlier note and reopen only that decision. A picture fix does not authorize a new voice or performance. Leave declined and pending changes out of the edit. Continue independent new work while decisions are pending.
 
 ## Verify the result
 

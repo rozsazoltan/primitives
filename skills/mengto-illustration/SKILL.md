@@ -6,7 +6,7 @@ description: MengTo illustration skills. Illustration composition, style and ima
 # MengTo illustration
 
 Upstream: https://github.com/MengTo/Skills/tree/main/agent-skills/illustration  
-Synced from: `2a56cfca08015f7148be6d9c206674a51ff58e7f`
+Synced from: `e822e1e038c94172ed35ecf986c81249795bb7a8`
 
 Read only the skill that matches the task. Do not load every reference.
 
