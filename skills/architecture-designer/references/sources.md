@@ -81,16 +81,16 @@ Research snapshot: 2026-12-22. Use official documentation for API contracts, pra
 - [PHP query builder](https://laravel.com/php/docs/queries) and [Rust query builder](https://laravel.com/rust/docs/queries): compare data semantics and runtime behavior separately.
 - Brent Roose: [initial replay](https://stitcher.io/blog/processing-11-million-rows) and [follow-up](https://stitcher.io/blog/11-million-rows-in-seconds); Andrew Gallant: [benchmark methodology](https://burntsushi.net/ripgrep/).
 - [Mara Bos on atomicity](https://mara.nl/atomics/atomics.html) and [Yosh Wuyts on cancellation](https://blog.yoshuawuyts.com/async-cancellation-1/).
-- [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html) and [AWS transactional outbox](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html) for the booking ADRs.
+- [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html), [aggregation tutorial](https://www.postgresql.org/docs/current/tutorial-agg.html) and [AWS transactional outbox](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html) for the booking ADRs and report examples.
 
 - Michael Nygard, "Documenting Architecture Decisions" (2011-11-15): https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions
 - ADR community: https://adr.github.io/
 
-## Author's own experience and archive
+## Supplemental archive (not primary authority)
 
 - Stack Overflow answer history: https://stackoverflow.com/users/rozsazoltan?tab=answers&sort=votes
 - Archived snapshot in this repository: `stackoverflow/rozsazoltan/`, 840 questions / 896 answers, saved 2026-12-22T17:00:45.419Z; pinned commit `c46ccf7464670f13eb3c937722f5cc4d4b0a5349`.
-- The author's experience component is represented by this maintained archive plus repository conventions; no separate private notebook was provided. Each sibling skill links its relevant archived cases where they exist (Rust has zero archived Rust-tagged cases) plus verified docs.
+- Historical answers are optional leads for symptoms, not primary authority. Current official docs, release notes and named practitioners take precedence, followed by repository conventions and verified local evidence. Each sibling skill links relevant archived cases where they exist (Rust has zero archived Rust-tagged cases).
 
 ## Caveats
 

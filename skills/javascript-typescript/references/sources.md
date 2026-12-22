@@ -59,6 +59,7 @@ Research snapshot: 2026-12-22. Check runtime behavior against the target platfor
 - Prettier options: https://prettier.io/docs/options
 - Prettier integrating with linters: https://prettier.io/docs/integrating-with-linters
 - Vite guide: https://vite.dev/guide/
+- Vite config: https://vite.dev/config/
 - Vite build guide: https://vite.dev/guide/build.html
 - Vitest guide: https://vitest.dev/guide/
 - Vitest features: https://vitest.dev/guide/features.html

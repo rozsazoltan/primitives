@@ -30,7 +30,7 @@ Taylor Otwell describes a full-stack philosophy expressed in idiomatic Rust. Kee
 
 ## Worked decision: stale data versus durable work
 
-The [watcher case](https://stackoverflow.com/a/79192473) asks when observation should stop. A search screen can discard stale responses. A booking command must still be reconciled if the user leaves. Apply **latest result wins** only to the replaceable read. For the write, use a stable command key, verify the prior result after an ambiguous timeout and preserve the original event ID on retries.
+The [Vue watch handle](https://vuejs.org/api/reactivity-core.html#watch) and [Wuyts on cancellation](https://blog.yoshuawuyts.com/async-cancellation-1/) ask when observation should stop. A search screen can discard stale responses. A booking command must still be reconciled if the user leaves. Apply **latest result wins** only to the replaceable read. For the write, use a stable command key, verify the prior result after an ambiguous timeout and preserve the original event ID on retries.
 
 ## Worked decision: who owns an optional dependency?
 

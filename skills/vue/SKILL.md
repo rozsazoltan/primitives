@@ -19,6 +19,8 @@ Vue is designed to be progressive and incrementally adoptable; there is no singl
 
 ## Choose the load path
 
+Read only the row that matches the current task; do not preload every reference. Current official docs and named practitioners are the first authority; archived cases are a supplemental lookup for historical symptoms.
+
 | Task | Read first |
 | --- | --- |
 | Reactivity, refs, computed, watchers, composables | [references/reactivity-composables.md](references/reactivity-composables.md) |
@@ -28,7 +30,7 @@ Vue is designed to be progressive and incrementally adoptable; there is no singl
 | Complete TypeScript application with store, router, VueUse and tests | [references/examples.md](references/examples.md) |
 | Upgrading Vue, Router, Pinia, VueUse, Vite or Vitest | [references/upgrading.md](references/upgrading.md) |
 | Verified links and evidence | [references/sources.md](references/sources.md) |
-| Archived Stack Overflow Vue cases | [references/cases.md](references/cases.md) |
+| Optional archive lookup: supplemental Stack Overflow Vue cases | [references/cases.md](references/cases.md) |
 
 ## Working loop
 
@@ -63,6 +65,6 @@ For a focused test: `npx vitest run tests/boardStore.spec.ts`. Inspect the diff 
 
 ## Sources and upgrade rules
 
-- Verify API claims against [references/sources.md](references/sources.md) and the installed Vue version. Archived cases in [references/cases.md](references/cases.md) are historical examples, not API guarantees.
+- Verify API claims against [references/sources.md](references/sources.md) and the installed Vue version. [references/cases.md](references/cases.md) is an optional historical lookup, not an API guarantee; official docs and named practitioners take precedence.
 - Before major upgrades, read [references/upgrading.md](references/upgrading.md).
 - For cross-stack decisions with Laravel or TypeScript packages, use the `architecture-designer` skill. For Tailwind styling, use the Tailwind CSS skill when available.

@@ -48,7 +48,7 @@ export default defineConfig({
 
 ### Vitest fails on an external `.css` import
 
-[Archived answer 78993174](https://stackoverflow.com/a/78993174) explains why native Node ESM cannot load a stylesheet. Check the **first external import** in the failure, not only the CSS filename. For `jsdom` or `happy-dom`, the [current environment guide](https://vitest.dev/guide/environment.html) calls for inlining the complete external dependency chain. For `test → ui-kit → date-picker → theme.css`:
+Native Node ESM cannot load a stylesheet, so a test that imports a UI package can fail before any component renders; see [Node's ESM resolution](https://nodejs.org/api/esm.html) and the [Vitest environment guide](https://vitest.dev/guide/environment.html). Check the **first external import** in the failure, not only the CSS filename. For `jsdom` or `happy-dom`, Vitest calls for inlining the complete external dependency chain. For `test → ui-kit → date-picker → theme.css`:
 
 ```ts
 import { defineConfig } from 'vitest/config'

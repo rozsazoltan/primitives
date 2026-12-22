@@ -45,7 +45,7 @@ Access date: 2026-12-22. Links were fetched and reviewed while building this ski
 - [VueUse authoring guidelines](https://vueuse.org/guidelines): shallow data, scope disposal and configurable globals.
 - [Watch handle API](https://vuejs.org/api/reactivity-core.html#watch) and [programmatic navigation](https://router.vuejs.org/guide/essentials/navigation.html).
 
-- Vue Router: https://router.vuejs.org/ ; guide https://router.vuejs.org/guide/ ; navigation guards https://router.vuejs.org/guide/advanced/navigation-guards.html
+- Vue Router: https://router.vuejs.org/ ; guide https://router.vuejs.org/guide/ ; dynamic matching https://router.vuejs.org/guide/essentials/dynamic-matching.html ; named routes https://router.vuejs.org/guide/essentials/named-routes.html ; navigation guards https://router.vuejs.org/guide/advanced/navigation-guards.html
 - Pinia: https://pinia.vuejs.org/ ; getting started https://pinia.vuejs.org/getting-started.html ; core concepts https://pinia.vuejs.org/core-concepts/
 - VueUse: https://vueuse.org/guide/ ; core list https://vueuse.org/core/ ; useStorage https://vueuse.org/core/useStorage/ ; useEventListener https://vueuse.org/core/useEventListener/ ; useMediaQuery https://vueuse.org/core/useMediaQuery/ ; useFetch https://vueuse.org/core/useFetch/ ; useDebounceFn https://vueuse.org/core/useDebounceFn/ ; useIntersectionObserver https://vueuse.org/core/useIntersectionObserver/
 - Vue Test Utils: https://test-utils.vuejs.org/guide/

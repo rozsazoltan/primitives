@@ -41,6 +41,12 @@ Research snapshot: 2026-12-22. Match API details to the installed framework and 
 - Packages: https://laravel.com/php/docs/packages
 - Upgrade guide: https://laravel.com/php/docs/upgrade
 
+## SQL and PostgreSQL references
+
+- Aggregation tutorial: https://www.postgresql.org/docs/current/tutorial-agg.html
+- Aggregate functions: https://www.postgresql.org/docs/current/functions-aggregate.html
+- Date/time types: https://www.postgresql.org/docs/current/datatype-datetime.html
+
 ## PHP and testing ecosystem
 
 - PHP manual: https://www.php.net/manual/en/

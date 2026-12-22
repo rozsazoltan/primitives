@@ -10,6 +10,7 @@ Access date: 2026-12-22. Links were fetched while building this skill. Versions 
 ## Official Rust and Cargo
 
 - [`Clone` and shared data](https://doc.rust-lang.org/std/clone/trait.Clone.html); [`cargo test` target selection](https://doc.rust-lang.org/cargo/commands/cargo-test.html).
+- [`Iterator::try_fold`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.try_fold) and [`u32::checked_add`](https://doc.rust-lang.org/std/primitive.u32.html#method.checked_add).
 
 - The Rust Programming Language (Rust 1.98+, edition 2024): https://doc.rust-lang.org/book/
   - Ownership: https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html
@@ -41,7 +42,7 @@ Use the [worked decisions](practitioner-cases.md) to choose a reading by symptom
 - Nicholas Nethercote and contributors, [The Rust Performance Book: Profiling](https://nnethercote.github.io/perf-book/profiling.html).
 - Andrew Gallant (BurntSushi), [ripgrep benchmark methodology and implementation](https://burntsushi.net/ripgrep/).
 - Mara Bos, [Rust Atomics and Locks, chapter 2](https://mara.nl/atomics/atomics.html).
-- Yosh Wuyts, [Async Cancellation I](https://blog.yoshuawuyts.com/async-cancellation-1/). Check concrete semantics against Tokio's [JoinHandle](https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html) and [spawn_blocking](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
+- Yosh Wuyts, [Async Cancellation I](https://blog.yoshuawuyts.com/async-cancellation-1/). Check concrete semantics against Tokio's [JoinHandle](https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html), [JoinSet](https://docs.rs/tokio/latest/tokio/task/struct.JoinSet.html) and [spawn_blocking](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html).
 - Alex Kladov (matklad), [Simple but Powerful Pratt Parsing](https://matklad.github.io/2020/04/13/simple-but-powerful-pratt-parsing.html).
 
 - Niko Matsakis, baby steps: https://smallcultfollowing.com/babysteps/ ; "The borrow checker within": https://smallcultfollowing.com/babysteps/blog/2024/06/02/the-borrow-checker-within/

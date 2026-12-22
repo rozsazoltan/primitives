@@ -127,7 +127,7 @@ An existing five-year-old Laravel Blade application handles orders and invoicing
 Instead of a big-bang rewrite:
 
 1. **Make hidden constraints visible.** Document triggers/cron/imports with owners; add characterization tests around current billing/order behavior and a production query dashboard. Freeze unrelated refactors.
-2. **Fix the measured bottleneck first.** Compare grouped SQL and bounded application aggregation against the same snapshot. Check join fan-out as in the [project-count case](https://stackoverflow.com/a/79543010). An index cannot fix the wrong result grain. Apply the [cross-stack comparison](cross-stack-decisions.md) before introducing a Rust service.
+2. **Fix the measured bottleneck first.** Compare grouped SQL and bounded application aggregation against the same snapshot. Check join fan-out against the [PostgreSQL aggregate guidance](https://www.postgresql.org/docs/current/tutorial-agg.html) before trusting a grouped count. An index cannot fix the wrong result grain. Apply the [cross-stack comparison](cross-stack-decisions.md) before introducing a Rust service.
 3. **Evolve the UI incrementally.** Introduce Inertia/Vue/TS for one admin area behind a route/feature flag; keep Blade pages untouched until migrated; add `vue-tsc`, Vitest and component tests from the first migrated route.
 4. **Extract a module inside Laravel before a service.** Move one bounded area (for example returns) into a namespace with public actions and architecture tests; preserve existing endpoints/contracts; use ADRs and rollback flags.
 5. **Plan data changes as expand/contract.** Keep existing reports working; add new schema fields alongside legacy triggers until consumers migrate; measure and remove old paths deliberately.

@@ -18,16 +18,18 @@ Sources checked 2026-12-22. This is a process skill, not a stack mandate: constr
 - Design for both humans and agents: explicit conventions and guardrails help contributors and automation make safe changes. Automated checks gate routine work; irreversible, external or security-sensitive actions still need human approval.
 - Do not cite a named practitioner as an authority to end debate. State the principle, its source, the local trade-off and what evidence would change your mind.
 - For a cross-stack decision, name the invariant, compare mechanisms in both runtimes and specify one shared acceptance test plus one case where the analogy breaks.
-- The author's own experience is represented by the maintained Stack Overflow archive and repository conventions, not an invented private notebook; treat archived answers as historical evidence and verify current docs before applying them.
+- Primary guidance comes from official docs, release notes and named practitioners; the author's archived Stack Overflow answers and repository conventions are optional historical evidence, not authority. Verify current APIs and record the installed baseline before applying them.
 
 ## Choose the load path
+
+Read only the row that matches the decision; do not preload every reference. Use official docs and practitioner sources for claims, and verify API behavior against the target project before recommending it.
 
 | Task | Read first |
 | --- | --- |
 | Requirements, constraints, quality attributes, data and brownfield discovery | [references/discovery.md](references/discovery.md) |
 | End-to-end design workflow, decision matrix, failure analysis, ADR and delivery plan | [references/design-process.md](references/design-process.md) |
 | Moving a pattern between languages, Laravel PHP to Rust, shared contracts and counterexamples | [references/cross-stack-decisions.md](references/cross-stack-decisions.md) |
-| Source-backed principles from Taylor Otwell, Evan You, Anthony Fu, Nuno Maduro and Rust/TypeScript/testing practitioners | [references/practitioner-principles.md](references/practitioner-principles.md) |
+| Source-backed principles from Taylor Otwell, Evan You, Anthony Fu, Nuno Maduro, Brent Roose and Rust/TypeScript/testing practitioners | [references/practitioner-principles.md](references/practitioner-principles.md) |
 | Complete worked example: greenfield booking platform and brownfield evolution | [references/examples.md](references/examples.md) |
 | Design review rubric and red flags | [references/checklist.md](references/checklist.md) |
 | Verified links and attribution | [references/sources.md](references/sources.md) |

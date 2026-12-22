@@ -6,7 +6,7 @@ Use the [Laravel query builder](https://laravel.com/php/docs/queries) for bindin
 
 ## Diagnose the wrong answer before the slow answer
 
-**A count doubles after a join.** [Archived answer 79543010](https://stackoverflow.com/a/79543010) describes the project, task and command relationships. The historical solution uses model counts. The SQL below implements the same reporting goal, assuming globally unique IDs, enforced foreign keys and no soft deletes. Aggregate at the task grain before counting tasks.
+**A count doubles after a join.** Joining tasks to commands multiplies task rows before counting. Aggregate children at their own grain before counting parents, following the [PostgreSQL aggregate guidance](https://www.postgresql.org/docs/current/tutorial-agg.html). The SQL below implements the reporting goal, assuming globally unique IDs, enforced foreign keys and no soft deletes.
 
 ```sql
 WITH task_counts AS (
@@ -33,9 +33,9 @@ Bind the same authorized tenant twice. With tenant-local IDs include the tenant 
 | Two tasks, one with three commands, one with none | 2 / 3 | Counting tasks after joining commands gives four |
 | Same shape in another tenant | No output | Filtering only the children leaks parent IDs |
 
-**PHP fails before any SQL runs.** [Answer 76013814](https://stackoverflow.com/a/76013814) distinguishes PHP's `count()` from a SQL aggregate. Use `->count()` for a scalar row count; use `->selectRaw('project_id, COUNT(*) AS total')->groupBy('project_id')` for grouped counts. `COUNT(column)` skips nulls. A builder terminal operation ends the query; do not call it while building a select list.
+**PHP fails before any SQL runs.** `->count()` is a builder terminal that executes a SQL aggregate, while `count()` is the PHP function. Use `->count()` for a scalar row count, or `->selectRaw('project_id, COUNT(*) AS total')->groupBy('project_id')` for grouped counts; see the [Laravel query builder](https://laravel.com/php/docs/queries) and [PostgreSQL aggregate functions](https://www.postgresql.org/docs/current/functions-aggregate.html). `COUNT(column)` skips nulls. Do not call a terminal operation while building a select list.
 
-**AM/PM order looks random.** [Answer 76438280](https://stackoverflow.com/a/76438280) distinguishes parsing from display formatting in MySQL. Order by the typed timestamp and a unique tie-breaker, then format for display. Check noon, midnight and duplicate timestamps. Wrapping the indexed key in a formatting function may also force a sort.
+**AM/PM order looks random.** Store and sort by a typed timestamp in UTC, add a unique tie-breaker and format only at presentation; see the [PostgreSQL date/time types](https://www.postgresql.org/docs/current/datatype-datetime.html). Check noon, midnight and duplicate timestamps. Wrapping the indexed column in a formatting function can force a sort or prevent index use.
 
 ## Rebuild a large projection
 

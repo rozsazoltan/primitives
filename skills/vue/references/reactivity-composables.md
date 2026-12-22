@@ -66,7 +66,7 @@ watch(
 
 ### A list changes only after an unrelated edit
 
-In [archived answer 79865138](https://stackoverflow.com/a/79865138) a computed merge appeared to work because one array was reactive. Mutating the other array never invalidated the computation. Change **only** the suspect source in a test. If the result updates only after touching the second source, trace which reactive reads the getter actually made.
+In Vue's [computed dependency tracking](https://vuejs.org/guide/essentials/computed.html), the result updates only when reactive reads made during evaluation change. A merge of one reactive array with one plain array appears to work while only the reactive side changes; mutating the plain array never invalidates the computation. Change **only** the suspect source in a test. If the result updates only after touching the second source, trace which reactive reads the getter actually made.
 
 For large immutable responses, follow the [VueUse authoring guidelines](https://vueuse.org/guidelines): store a snapshot in `shallowRef` and replace its root. If callers need to edit individual records in place, use deep reactivity instead. A shallow ref does not observe `push()` on a plain array.
 
@@ -85,7 +85,7 @@ In [Evan You's Vue 3.5 release notes](https://blog.vuejs.org/posts/vue-3-5), des
 
 ### Stop, pause or invalidate?
 
-[Answer 79192473](https://stackoverflow.com/a/79192473) describes the Vue 3.5 [watch handle](https://vuejs.org/api/reactivity-core.html#watch). `pause()` temporarily suspends the watcher, `resume()` enables it again and `stop()` ends it. Do not rely on replaying every intermediate edit. For pre-3.5 projects keep the callable stop handle and create another watcher if needed.
+The Vue 3.5 [watch handle](https://vuejs.org/api/reactivity-core.html#watch) exposes `pause()` to suspend the watcher, `resume()` to enable it again and `stop()` to end it. Do not rely on replaying every intermediate edit. For pre-3.5 projects keep the callable stop handle and create another watcher if needed.
 
 ```ts
 const handle = watch(search, runSearch)

@@ -1,6 +1,6 @@
 ---
 name: laravel
-description: Use when building, reviewing, debugging, testing or upgrading Laravel PHP applications. Covers SQL-first data access, slow queries, batch processing, migrations, validation, security, queues, Pest and deployment. Includes a worked booking API and archived Stack Overflow cases.
+description: Use when building, reviewing, debugging, testing or upgrading Laravel PHP applications. Covers SQL-first data access, slow queries, batch processing, migrations, validation, security, queues, Pest and deployment, grounded in official docs and named practitioners with a worked booking API.
 ---
 
 # Laravel
@@ -19,6 +19,8 @@ Use Laravel for HTTP, validation, authorization, dependency injection, jobs and 
 
 ## Choose the load path
 
+Read only the row that matches the current task; do not preload every reference. Official Laravel/PHP docs and named practitioners are the first authority; the archived cases are an optional lookup for recurring symptoms.
+
 | Task | Read first |
 | --- | --- |
 | New module, folder layout, container, providers, boundaries | [references/architecture.md](references/architecture.md) |
@@ -28,7 +30,7 @@ Use Laravel for HTTP, validation, authorization, dependency injection, jobs and 
 | Complete working feature with code and tests | [references/examples.md](references/examples.md) |
 | Upgrading Laravel, PHP, Pest or supporting packages | [references/upgrading.md](references/upgrading.md) |
 | Verified links and evidence behind this skill | [references/sources.md](references/sources.md) |
-| Search the author's archived Stack Overflow cases | [references/cases.md](references/cases.md) |
+| Optional archive lookup: historical Stack Overflow cases | [references/cases.md](references/cases.md) |
 
 ## Working loop
 
@@ -66,6 +68,6 @@ Add `composer validate --no-check-publish`, `php artisan migrate:fresh --seed` i
 ## Upgrade and citation rules
 
 - Match the installed major version first. Read [references/upgrading.md](references/upgrading.md) before changing framework, PHP or test tooling versions.
-- Use the links in [references/sources.md](references/sources.md) and the lookup instructions in [references/cases.md](references/cases.md). Archived Stack Overflow answers show recurring cases, not an API contract; verify against current docs.
+- Verify claims against [references/sources.md](references/sources.md) first: current official docs, release notes and named practitioners outrank historical answers. Use [references/cases.md](references/cases.md) only as a supplemental lead and check the installed version before applying it.
 - For architecture trade-offs across Laravel, Vue, Rust and TypeScript, also load the `architecture-designer` skill.
 - For styling concerns, use the Tailwind CSS skill when installed; this skill stays focused on Laravel PHP.

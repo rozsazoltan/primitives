@@ -1,6 +1,6 @@
 ---
 name: javascript-typescript
-description: Use when writing, reviewing, debugging, testing or upgrading JavaScript or TypeScript code. Covers modern JavaScript runtime and DOM boundaries, TypeScript type-system design and strictness, tsconfig, ESM packages and publishing, ESLint and Prettier, Vitest and Node testing, a complete worked example and archived Stack Overflow cases.
+description: Use when writing, reviewing, debugging, testing or upgrading JavaScript or TypeScript code. Covers modern JavaScript runtime and DOM boundaries, TypeScript type-system design and strictness, tsconfig, ESM packages and publishing, ESLint and Prettier, Vitest and Node testing and a complete worked example, grounded in official docs and named practitioners.
 ---
 
 # JavaScript & TypeScript
@@ -18,6 +18,8 @@ Establish the target runtimes (browsers, Node, workers, edge) and inspect `packa
 
 ## Choose the load path
 
+Read only the row that matches the current task; do not preload every reference. Current official docs, upstream release notes and named practitioners are the first authority. Archived cases are a supplemental lookup for historical symptoms, not an API contract.
+
 | Task | Read first |
 | --- | --- |
 | Modern JavaScript: values, equality, functions, modules, async, DOM boundaries | [references/javascript-language.md](references/javascript-language.md) |
@@ -26,12 +28,12 @@ Establish the target runtimes (browsers, Node, workers, edge) and inspect `packa
 | Vitest projects, Node tests, async/type tests, linting quality and CI | [references/testing-quality.md](references/testing-quality.md) |
 | Complete TypeScript package and CLI with config, runtime parsing and tests | [references/examples.md](references/examples.md) |
 | Upgrade TypeScript, Node, Vite, Vitest, ESLint or module format | [references/upgrading.md](references/upgrading.md) |
-| Archived Stack Overflow cases for JavaScript and TypeScript | [references/cases.md](references/cases.md) |
+| Optional archive lookup: supplemental Stack Overflow cases | [references/cases.md](references/cases.md) |
 | Verified links and evidence behind this skill | [references/sources.md](references/sources.md) |
 
-## Archived cases scope
+## Optional archived cases
 
-[references/cases.md](references/cases.md) indexes the relevant JavaScript and TypeScript questions from the repository snapshot (`stackoverflow/rozsazoltan`, archived 2026-12-22). Framework-specific cases live in the Laravel and Vue skills; styling cases live in the Tailwind CSS skill when it is installed. Answers may predate current versions or TypeScript 7; use them as leads and verify the code against current docs.
+[references/cases.md](references/cases.md) indexes relevant historical questions from the repository snapshot (`stackoverflow/rozsazoltan`, archived 2026-12-22). It is an optional lead, not primary guidance. Framework-specific cases live in the Laravel and Vue skills; styling cases live in the Tailwind CSS skill when installed. Answers may predate current versions or TypeScript 7; verify every claim against current docs and the installed toolchain.
 
 ## Default verification commands
 

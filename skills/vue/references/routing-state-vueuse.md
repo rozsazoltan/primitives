@@ -17,7 +17,7 @@ Do not keep the same value in two owners. Derive views with `computed` and synch
 
 ## Vue Router
 
-**A parameter disappears on refresh.** Compare [answer 76061338](https://stackoverflow.com/a/76061338) with [programmatic navigation](https://router.vuejs.org/guide/essentials/navigation.html). Declare `/users/:id`, then use `{ name: 'user', params: { id } }`. `path` plus `params` ignores the params; arbitrary payloads do not become durable route state. Test `router.resolve(...)` and open its URL in a fresh session. Load the authorized record by ID rather than passing an object or secret in a query.
+**A parameter disappears on refresh.** [Dynamic route matching](https://router.vuejs.org/guide/essentials/dynamic-matching.html) defines params in the route path, and [named routes](https://router.vuejs.org/guide/essentials/named-routes.html) make navigation explicit. Declare `/users/:id`, then use `{ name: 'user', params: { id } }` as shown in [programmatic navigation](https://router.vuejs.org/guide/essentials/navigation.html). `path` plus `params` ignores the params; arbitrary payloads do not become durable route state. Test `router.resolve(...)` and open its URL in a fresh session. Load the authorized record by ID rather than passing an object or secret in a query.
 
 ```ts
 import { createRouter, createWebHistory } from 'vue-router'

@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Use when building, reviewing, debugging, profiling or upgrading Rust and Cargo projects. Covers ownership, errors, traits, Tokio cancellation, concurrency, benchmarks, modules and features, Clippy, RustSec, a library/CLI example and beta Laravel Rust.
+description: Use when building, reviewing, debugging, profiling or upgrading Rust and Cargo projects. Covers ownership, errors, traits, Tokio cancellation, concurrency, benchmarks, modules and features, compiled development patterns, Clippy, RustSec, a library/CLI example and beta Laravel Rust.
 ---
 
 # Rust
@@ -20,9 +20,12 @@ Rust's compiler enforces ownership, initialization and concurrency rules at comp
 
 ## Choose the load path
 
+Read only the reference that matches the task; do not preload the whole package. Open [sources.md](references/sources.md) when checking a version-sensitive claim and [practitioner-cases.md](references/practitioner-cases.md) when trading off speed, concurrency or API design.
+
 | Task | Read first |
 | --- | --- |
 | Ownership, borrows, lifetimes, enums, traits, errors | [references/ownership-errors.md](references/ownership-errors.md) |
+| Idiomatic shapes: state transitions, borrow splits, fallible aggregation, injected clocks, coherent snapshots, bounded Tokio fan-out | [references/development-patterns.md](references/development-patterns.md) |
 | Collections, smart pointers, threads, channels, Tokio/async | [references/data-concurrency-async.md](references/data-concurrency-async.md) |
 | Cargo layout, features, workspaces, modules, tests, docs, Clippy | [references/cargo-modules-testing.md](references/cargo-modules-testing.md) |
 | Beta Laravel Rust routes, handlers, models, workflows, tasks, tests | [references/laravel-rust.md](references/laravel-rust.md) |

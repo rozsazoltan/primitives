@@ -1,6 +1,6 @@
 # Rust decisions from production work
 
-Use the linked writing to understand a mechanism. The exercises below are local applications, not claims that an author reviewed this code. Check compiler behavior against the project's toolchain and task semantics against its runtime version.
+Use the linked writing to understand a mechanism. The exercises below are local applications, not claims that an author reviewed this code. Check compiler behavior against the project's toolchain and task semantics against its runtime version. For short compiler-checked recipes (state transitions, borrow splitting, fallible aggregation, injected clocks, snapshots and bounded async work), use [development-patterns.md](development-patterns.md).
 
 ## A replay gets slower as the table grows
 

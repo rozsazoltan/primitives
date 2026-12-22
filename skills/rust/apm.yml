@@ -1,4 +1,4 @@
 name: rust
 version: 1.0.0
-description: Build, review, test and upgrade Rust and Cargo projects, including ownership and errors, async/Tokio patterns, modules and Cargo tooling, testing and documentation, and the beta Laravel Rust integration. Includes a complete worked example and verified sources.
+description: Build, review, test and upgrade Rust and Cargo projects, including ownership and errors, compiled development patterns, async/Tokio, modules and Cargo tooling, testing and documentation, and the beta Laravel Rust integration. Includes a complete worked example and verified practitioner sources.
 author: rozsazoltan
