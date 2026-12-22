@@ -1,0 +1,4 @@
+name: vue
+version: 1.0.0
+description: Build, review, test and upgrade Vue 3 applications with current Composition API guidance, components and composables, Vue Router, Pinia, VueUse, TypeScript, Vitest testing, a complete worked example and archived Stack Overflow cases.
+author: rozsazoltan

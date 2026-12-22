@@ -43,12 +43,15 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 
 | Package | Covers |
 | --- | --- |
+| `skills/architecture-designer` | Architecture design and review: cross-language decisions, Laravel PHP to Rust migration, data ownership, failure analysis, ADRs and verification |
 | `skills/caveman-skills` | Caveman communication skills: terse and Classical Chinese modes, commit and review helpers, compression, help, stats and cavecrew delegation (9 skills) |
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
 | `skills/hindsight-article-memory` | Save articles, links, screenshots or pasted text to the shared `dev-knowledge` bank with a summary and preserved original content |
 | `skills/hindsight-article-recall` | Read-only search of saved `dev-knowledge` articles for references related to the current task |
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
+| `skills/javascript-typescript` | Modern JavaScript and TypeScript: language and runtime, types and tsconfig, ESM packages, ESLint and Prettier, Vitest and Node tests, worked example and archived Stack Overflow cases |
+| `skills/laravel` | Laravel 13 and PHP: SQL-first data access, query plans, batched projections, validation, transactional outbox, queues, Pest, deployment and archived Stack Overflow cases |
 | `skills/mariadb` | MariaDB agent skills: SQL statements, functions, client tools, connectors, query optimization, migrations, schema management, vector search and Laravel (86 skills) |
 | `skills/mengto-3d` | MengTo 3D: Three.js scenes, materials, lighting, cameras and procedural environments (51 skills) |
 | `skills/mengto-codex` | MengTo Codex: Codex workflows, prompts and agent task patterns (20 skills) |
@@ -62,19 +65,26 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | `skills/mengto-video-editing` | MengTo video editing: pacing, transitions and post-production (12 skills) |
 | `skills/mengto-web-design` | MengTo web design: layout, styling, responsive behavior and landing pages (117 skills) |
 | `skills/mengto-workflow` | MengTo workflow: reusable agent and project workflows (5 skills) |
+| `skills/rust` | Rust and Cargo: ownership, errors, Tokio, profiling and benchmark design, practitioner cases, Clippy, RustSec, beta Laravel Rust and a worked library/CLI |
 | `skills/unslop-anything` | Find and fix AI-looking UI in mobile and web apps, with a static detector and style references |
+| `skills/vue` | Vue 3: reactivity and composables, components, routing and state with Pinia and VueUse, Vitest and Test Utils, worked example and archived Stack Overflow cases |
 
 Install a skill with APM:
 
 ```bash
+apm install rozsazoltan/primitives/skills/architecture-designer --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-article-memory --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-article-recall --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
 apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
+apm install rozsazoltan/primitives/skills/javascript-typescript --target opencode
+apm install rozsazoltan/primitives/skills/laravel --target opencode
 apm install rozsazoltan/primitives/skills/mariadb --target opencode
 apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
+apm install rozsazoltan/primitives/skills/rust --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
+apm install rozsazoltan/primitives/skills/vue --target opencode
 ```
 
 ## Commands

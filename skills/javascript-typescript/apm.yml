@@ -1,0 +1,4 @@
+name: javascript-typescript
+version: 1.0.0
+description: Build, review, test and upgrade modern JavaScript and TypeScript projects with language fundamentals, type-system design, tsconfig and package boundaries, ESLint and Prettier, Vitest and Node testing, a complete worked example and archived Stack Overflow cases.
+author: rozsazoltan
