@@ -4,6 +4,16 @@ Search by error, library, question number or tag (`v4`, `v3`). Read the linked g
 
 Snapshot: 2026-12-22 UTC. Out of 840 questions, 515 had a tag containing `tailwind`. Another 11 matched Tailwind or related library names in the posts or metadata. All 526 questions and 571 answers in this selection are listed once, grouped by primary symptom. `v4` marks all 233 `tailwind-css-4` questions (253 answers); `v3` marks `tailwind-css-3`. A dash means neither tag, not a version inference. The archive has no scores. Multiple answers can reflect updates, incompatible versions or different approaches; do not combine them blindly.
 
+## Archive lookup
+
+If Stack Overflow is blocked (including HTTP 403), unavailable or behind a login, use the GitHub snapshot instead.
+
+1. For a `/q/` link, use the question ID directly. For an `/a/` link, search this index for the exact answer URL and take the `/q/` ID on the same row. The folder name is **never the answer ID**.
+2. Open `https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
+3. Match `Answer ID` in `answer.md` if a specific answer was cited. Otherwise review every `## Answer i of N` section. Cite the GitHub file as an archived snapshot, not a live check.
+
+Example: `/a/79403000` maps to [question 79380519](https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/79380519). Read the **second** section of [answer.md](https://github.com/rozsazoltan/primitives/blob/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/79380519/answer.md).
+
 ## [Build and delivery](build.md)
 
 ### CLI executable, obsolete init or missing config
