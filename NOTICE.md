@@ -6,23 +6,22 @@ The packages `agents/marketing-seo/`, `agents/marketing-content/`,
 `agents/marketing-ecommerce/` and `agents/marketing-social-media/` are generated from
 [vectorize-io/self-driving-agents](https://github.com/vectorize-io/self-driving-agents)
 by `scripts/sync-marketing-skills.mjs`. Every `.apm/agents/*.agent.md` file
-reproduces an upstream agent prompt verbatim, with the upstream commit in its
-first line. Differences are limited to the directory layout and the frontmatter
-each file needs to load as an OpenCode subagent.
+reproduces an upstream agent prompt with the upstream commit in its first line.
+Differences are limited to the directory layout, the frontmatter each file needs
+to load as an OpenCode subagent, and removing corrupted heading prefixes and
+control characters from upstream text.
 
 Upstream declares the MIT license in its README badge. That repository ships no
 `LICENSE` file, so no license text is reproduced here; the attribution and the
 MIT terms of the upstream project apply to these derived files. The rest of this
 repository stays under AGPL-3.0-or-later as described in `LICENSE`.
 
-Changes made by generation are limited to the directory layout, the frontmatter
-of each `SKILL.md` and its reference index.
-
 ## erkamyaman/unslop-anything
 
 `skills/unslop-anything/` and `agents/unslop-anything/` are generated from
 [erkamyaman/unslop-anything](https://github.com/erkamyaman/unslop-anything) by
-`scripts/sync-unslop-anything.mjs`. The skill folder is copied verbatim; the
+`scripts/sync-unslop-anything.mjs`. The skill folder is copied verbatim, except
+literal zero-width joiners in JavaScript sources are escaped as `\u200d`; the
 agent package adds `apm.yml` and one `.apm/agents/unslop-anything.agent.md` whose
 frontmatter and opening lines are derived from the upstream
 `skills/unslop-anything/agents/openai.yaml`, with the upstream commit in a
