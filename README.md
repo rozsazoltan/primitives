@@ -49,6 +49,7 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | `skills/hindsight-article-memory` | Save articles, links, screenshots or pasted text to the shared `dev-knowledge` bank with a summary and preserved original content |
 | `skills/hindsight-article-recall` | Read-only search of saved `dev-knowledge` articles for references related to the current task |
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
+| [skills/tailwindcss](skills/tailwindcss/SKILL.md) | Build and debug Tailwind CSS v4 features, design utilities, configure apps and monorepos, migrate from v3 and search the [Stack Overflow case index](skills/tailwindcss/references/cases.md) |
 | `skills/mariadb` | MariaDB agent skills: SQL statements, functions, client tools, connectors, query optimization, migrations, schema management, vector search and Laravel (86 skills) |
 | `skills/mengto-3d` | MengTo 3D: Three.js scenes, materials, lighting, cameras and procedural environments (51 skills) |
 | `skills/mengto-codex` | MengTo Codex: Codex workflows, prompts and agent task patterns (20 skills) |
@@ -72,6 +73,7 @@ apm install rozsazoltan/primitives/skills/hindsight-article-recall --target open
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-read --target opencode
 apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --target opencode
 apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
+apm install rozsazoltan/primitives/skills/tailwindcss --target opencode
 apm install rozsazoltan/primitives/skills/mariadb --target opencode
 apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
