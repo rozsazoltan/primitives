@@ -86,6 +86,22 @@ async function loadTask(id, signal) {
 - Throw `Error` instances (or subclasses), not strings. Keep custom errors focused on cases callers can handle programmatically.
 - In browser code, check `response.ok` and runtime-validate the parsed JSON before treating it as a typed value. `fetch` rejects on network errors but not on HTTP 4xx/5xx.
 
+## Consume a PHP or Rust API
+
+Start with one operation, for example `listAvailability({ cursor, signal })`. Keep it independent of Vue. Use the existing HTTP client and a runtime parser before adding an SDK, code generator or storage adapter. Document one [OpenAPI](https://spec.openapis.org/oas/v3.1.1.html) example with authentication, bounds, pagination, status codes, errors and cache policy. Share the fixture with the producer:
+
+```json
+{"items":[{"id":"s_8","startsAt":"2026-12-23T09:00:00Z"}],"next":null}
+```
+
+- Cap elapsed time and decoded bytes before parsing, then validate item count, opaque string IDs, UTC timestamps and a required string-or-null cursor. Process one page at a time; stop on a repeated cursor or exhausted budget. Return only documented fields. Never derive paths or queries from database metadata.
+- For conditional GET, handle `304` **before** `response.ok` and JSON parsing. Reuse only the matching validated representation for the current identity, tenant, permissions, query and contract version. If missing, retry once without the validator. A `401` or `403` must not fall through to an offline cache. See [HTTP preconditions](https://www.rfc-editor.org/rfc/rfc9110.html#section-13).
+- Store only approved snapshots in [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API). Set expiry and byte limits, handle quota errors and reject unknown schema versions. Keep private data and keys out of Web Storage. Encryption at rest needs separate key protection; unlocked data is visible to the running app.
+- If offline edits are necessary, persist a bounded queue with operation IDs and base versions. Replay only under the original identity after renewed authorization. Require server deduplication and surface conflicts. Never retry arbitrary writes automatically.
+- Measure compressed transfer and peak memory before changing wire formats. Prefer public JSON keys over a login-time schema exchange. If compact tuples earn their cost, ship a versioned decoder with the client and reject unknown versions.
+
+Test a valid fixture and one meaningful boundary such as an oversized stream, stale account or lost acknowledgement. Keep UI assertions in the consuming app.
+
 ## Browser and DOM boundaries
 
 - Prefer `textContent` over `innerHTML` for untrusted text. Sanitize at the boundary if rich HTML is genuinely required; do not build HTML strings from user data.

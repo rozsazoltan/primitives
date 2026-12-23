@@ -1,344 +1,71 @@
 # Worked Laravel example: reserve a room slot
 
-This Laravel 13 JSON API uses session authentication, SQL and a transactional outbox. Every signed-in member may reserve any published slot. Only the owner may list or read a reservation. The framework supplies the authenticated principal; no booking, room or outbox models are required.
+This Laravel 13 JSON API uses session authentication, SQL and a transactional outbox. Every signed-in member may reserve any published slot. Only the owner may list or read a reservation. The framework supplies the authenticated principal; no booking, room or outbox models are required. The runnable files live in the [project overlay](../examples/README.md).
 
 The inventory feed supplies immutable, non-overlapping, fixed-hour slots on a UTC hour grid. One slot is one reservation for its lifetime. The slot ID is the public booking ID. Cancellation, reuse and variable intervals require different keys and conflict rules. For multi-tenant rooms, derive the tenant from membership and include its scope in **every** read and write.
 
-## Setup
+## Version, setup and safety
 
-Use an isolated Laravel 13 application with its default users migration, PHP 8.5, Pest 5 and the Laravel Pest plugin. Use the existing `web` guard and CSRF middleware. Send `Accept: application/json` and a valid CSRF token on writes. Store UTC times and set the application timezone to UTC. The tests use a disposable SQLite database, an in-memory authenticated principal and a fake provider. No login page or live mail service is needed.
+Use an isolated Laravel 13 application with its default users migration, PHP 8.5, Pest 5 and the Laravel Pest plugin. Use the existing `web` guard and CSRF middleware. Send `Accept: application/json` and a valid CSRF token on writes. Store UTC times and set the application timezone to UTC. Check the target application's `composer.json`, lockfile and installed documentation before using version-specific APIs.
 
-### `database/migrations/2026_12_22_000001_create_room_slots.php`
+The [overlay README](../examples/README.md) lists the files, prerequisites and safe copy/merge workflow. The overlay replaces full `config/services.php`, `routes/web.php` and `routes/console.php` files from the Laravel 13 skeleton, so merge them into an existing application rather than overwriting blindly.
 
-```php
-<?php
+The tests use a disposable SQLite database, an in-memory authenticated principal and a fake provider. No login page or live mail service is needed. SQLite proves the fixture behavior only; verify isolation, constraints and concurrent writers on the production engine.
 
-declare(strict_types=1);
+## Booking API and schema
 
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+The schema is in [`2026_12_22_000001_create_room_slots.php`](../examples/database/migrations/2026_12_22_000001_create_room_slots.php). `room_slots` has a unique `(room_id, starts_at)` key and an owner lookup index on `(user_id, id)`. `booking_outbox` is keyed by `slot_id`, carries lease and retry state, and has a due-work index.
 
-return new class extends Migration
-{
-    public function up(): void
-    {
-        Schema::create('room_slots', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('room_id');
-            $table->dateTime('starts_at');
-            $table->foreignId('user_id')->nullable()->constrained('users');
-            $table->string('title')->nullable();
-            $table->unique(['room_id', 'starts_at']);
-            $table->index(['user_id', 'id']);
-        });
+The request, claim action, controller and routes are extracted to:
 
-        Schema::create('booking_outbox', function (Blueprint $table): void {
-            $table->foreignId('slot_id')->primary()->constrained('room_slots');
-            $table->timestamp('created_at');
-            $table->timestamp('sent_at')->nullable();
-            $table->index(['sent_at', 'slot_id']);
-        });
-    }
+- [`StoreBookingRequest.php`](../examples/app/Http/Requests/StoreBookingRequest.php): requires a positive `slot_id`, a bounded `title` and prohibits a request-supplied `user_id`.
+- [`ReserveSlot.php`](../examples/app/Actions/ReserveSlot.php): performs the conditional claim and inserts the outbox row in one transaction.
+- [`BookingController.php`](../examples/app/Http/Controllers/BookingController.php): scopes list and detail reads to the authenticated owner and returns `201`, `409` or `404` as appropriate.
+- [`web.php`](../examples/routes/web.php): registers the session-authenticated booking routes alongside the Laravel 13 skeleton route.
 
-    public function down(): void
-    {
-        Schema::dropIfExists('booking_outbox');
-        Schema::dropIfExists('room_slots');
-    }
-};
-```
-
-## Claim capacity once
+### Claim capacity once
 
 The `UPDATE` is the arbitration point. A separate availability `SELECT` followed by an unconditional write would let the second caller overwrite the first. Zero affected rows means unavailable, including expired and unknown slots. A database outage or broken foreign key is not a booking conflict.
 
-### `app/Http/Requests/StoreBookingRequest.php`
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Http\Requests;
-
-use Illuminate\Foundation\Http\FormRequest;
-
-final class StoreBookingRequest extends FormRequest
-{
-    public function authorize(): bool
-    {
-        return $this->user() !== null;
-    }
-
-    public function rules(): array
-    {
-        return [
-            'slot_id' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX],
-            'title' => ['required', 'string', 'max:255'],
-            'user_id' => ['prohibited'],
-        ];
-    }
-}
-```
-
-### `app/Actions/ReserveSlot.php`
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Actions;
-
-use Illuminate\Support\Facades\DB;
-
-final class ReserveSlot
-{
-    public function __invoke(int $userId, int $slotId, string $title): bool
-    {
-        return DB::transaction(function () use ($userId, $slotId, $title): bool {
-            $claimed = DB::table('room_slots')
-                ->where('id', $slotId)
-                ->whereNull('user_id')
-                ->where('starts_at', '>', now())
-                ->update(['user_id' => $userId, 'title' => $title]);
-
-            if ($claimed !== 1) {
-                return false;
-            }
-
-            DB::table('booking_outbox')->insert([
-                'slot_id' => $slotId,
-                'created_at' => now(),
-            ]);
-
-            return true;
-        }, attempts: 3);
-    }
-}
-```
-
-### `app/Http/Controllers/BookingController.php`
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Http\Controllers;
-
-use App\Actions\ReserveSlot;
-use App\Http\Requests\StoreBookingRequest;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-
-final class BookingController
-{
-    private function owned(Request $request): Builder
-    {
-        return DB::table('room_slots')
-            ->where('user_id', $request->user()->getAuthIdentifier())
-            ->select(['id', 'room_id', 'starts_at', 'title']);
-    }
-
-    public function index(Request $request): JsonResponse
-    {
-        return response()->json($this->owned($request)->orderBy('id')->cursorPaginate(25));
-    }
-
-    public function show(Request $request, string $id): JsonResponse
-    {
-        $booking = $this->owned($request)->where('id', $id)->first();
-        abort_if($booking === null, 404);
-
-        return response()->json(['data' => $booking]);
-    }
-
-    public function store(StoreBookingRequest $request, ReserveSlot $reserve): JsonResponse
-    {
-        $slot = (int) $request->validated('slot_id');
-        $user = (int) $request->user()->getAuthIdentifier();
-        abort_unless($reserve($user, $slot, $request->validated('title')), 409, 'Slot unavailable');
-
-        return response()->json(['data' => ['id' => $slot]], 201);
-    }
-}
-```
-
-### `routes/web.php` (add these routes)
-
-```php
-use App\Http\Controllers\BookingController;
-
-Route::middleware('auth')->group(function (): void {
-    Route::get('/bookings', [BookingController::class, 'index']);
-    Route::get('/bookings/{id}', [BookingController::class, 'show'])->whereNumber('id');
-    Route::post('/bookings', [BookingController::class, 'store']);
-});
-```
-
 ## Recover after a crash
 
-The scheduler can discover the committed row even if the request dies before pushing a job. The downstream notification service must accept a stable `Idempotency-Key` and durably deduplicate it for at least the full replay window. It resolves the recipient from the booking ID. Configure a trusted HTTPS endpoint in `config/services.php` under `confirmations.url` and use the application's authenticated service client in production. Never send a token to a request-supplied URL.
+The scheduler can discover the committed row even if the request dies before pushing a job. The downstream notification service must accept a stable `Idempotency-Key` and durably deduplicate it for at least the full replay window. It resolves the recipient from the booking ID. Configure a trusted HTTPS endpoint in [`config/services.php`](../examples/config/services.php) under `confirmations.url` and use the application's authenticated service client in production. Never send a token to a request-supplied URL.
 
-### `app/Jobs/SendBookingConfirmation.php`
+The worker, scheduler and provider configuration are extracted to:
 
-```php
-<?php
+- [`SendBookingConfirmation.php`](../examples/app/Jobs/SendBookingConfirmation.php): claims a due row with a lease, calls the provider with a stable key, and records retry, permanent failure or success.
+- [`console.php`](../examples/routes/console.php): quarantines expired work and dispatches due rows in bounded batches.
+- [`services.php`](../examples/config/services.php): adds the `confirmations.url` setting.
 
-declare(strict_types=1);
+Run the scheduler and an asynchronous worker with a shared lock cache. The SQL lease prevents two live workers from claiming one row; its one-minute expiry exceeds the five-second HTTP timeout and fifteen-second job timeout. Job uniqueness reduces redundant pushes but is not the correctness boundary. If a worker crashes after provider acceptance and before `sent_at`, the next worker sends the **same key**. The provider must atomically deduplicate concurrent requests and retain keys through the full replay window. A plain SMTP send has no such guarantee. `sent_at` means provider acknowledgment, not inbox delivery.
 
-namespace App\Jobs;
+The SQL attempt counter is the delivery budget, not the queue's retry count. Network errors, `408`, `429` and `5xx` responses set `next_attempt_at` 15, 60 or 300 seconds after failure; the once-per-minute relay may dispatch later. The fourth failed attempt is quarantined. Other non-success statuses are permanent failures and are quarantined immediately. The scheduler also quarantines a row whose last claimed attempt expired with no result, such as a killed worker. Store only fixed error categories or HTTP status codes, never provider bodies or exception messages.
 
-use Illuminate\Contracts\Queue\ShouldBeUnique;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use RuntimeException;
+## Monitor and replay quarantined rows
 
-final class SendBookingConfirmation implements ShouldQueue, ShouldBeUnique
-{
-    use Queueable;
+Run [`booking_outbox_health.sql`](../examples/database/queries/booking_outbox_health.sql). It is read-only and reports due work, quarantine, permanent failures and oldest active work. Alert on due backlog, any quarantine or permanent failure, and oldest active age beyond the delivery SLO. Do not include recipient data or provider response bodies in telemetry.
 
-    public int $tries = 3;
-    public int $backoff = 15;
-    public int $timeout = 15;
-    public int $uniqueFor = 300;
+Only an authorized, audited operator workflow may release a quarantined row. Record actor, reason and slot ID. Fix a permanent cause first; never expose replay as a public route. [`ReleaseQuarantinedBooking.php`](../examples/app/Actions/ReleaseQuarantinedBooking.php) resets the four-attempt budget while keeping the existing event ID and idempotency key, and throws when the row is not in a releasable quarantined state. Do not replay after the provider's deduplication retention expires without first reconciling provider state.
 
-    public function __construct(public readonly int $slotId) {}
+## Compact SQL-first import
 
-    public function uniqueId(): string
-    {
-        return (string) $this->slotId;
-    }
+[`ImportRoomSlots.php`](../examples/app/Actions/ImportRoomSlots.php) imports the inventory feed from CSV with header `room_id,starts_at`. It validates positive integer room IDs and strict UTC hour-grid timestamps, rejects rows beyond 10,000, and sends at most 500 rows per parameterized `INSERT OR IGNORE` statement inside one transaction. The unique `(room_id, starts_at)` index arbitrates duplicates, so re-importing the same file inserts nothing and skipped counts remain accurate. Malformed rows roll back earlier chunks. No row-by-row SQL or model hydration is used. For larger feeds, partition into idempotent bounded batches or stage rows first; do not hold an unbounded transaction.
 
-    public function handle(): void
-    {
-        $pending = DB::table('booking_outbox')->where('slot_id', $this->slotId)->whereNull('sent_at');
-        if (! $pending->exists()) {
-            return;
-        }
+[`ImportRoomSlotsTest.php`](../examples/tests/Feature/ImportRoomSlotsTest.php) covers idempotent re-import and rollback of a flushed chunk when a later row is invalid.
 
-        $response = Http::timeout(5)->withoutRedirecting()
-            ->withHeaders(['Idempotency-Key' => "booking:{$this->slotId}:confirmed"])
-            ->post(config('services.confirmations.url'), ['booking_id' => $this->slotId]);
+## Tests and query plans
 
-        if (! $response->successful()) {
-            throw new RuntimeException('Confirmation not acknowledged');
-        }
+The runnable tests are:
 
-        $pending->update(['sent_at' => now()]);
-    }
-}
-```
+- [`BookingTest.php`](../examples/tests/Feature/BookingTest.php): exercises authentication, validation, ownership isolation, competing claims, retry state, duplicate-worker lease blocking, permanent-failure quarantine, operator replay with the same idempotency key, retry-budget exhaustion and the strict-types architecture assertion.
+- [`BookingRollbackTest.php`](../examples/tests/Feature/BookingRollbackTest.php): installs a SQLite trigger that rejects the outbox insert after the slot claim, then asserts that the claim rolled back and no outbox row exists.
+- [`QueryPlanTest.php`](../examples/tests/Feature/QueryPlanTest.php): checks that SQLite uses the owner lookup index for the owner list query and the due-work index for the outbox relay query.
+- [`ImportRoomSlotsTest.php`](../examples/tests/Feature/ImportRoomSlotsTest.php): verifies the compact CSV import.
 
-### `routes/console.php` (append)
+If `tests/Pest.php` already binds `Tests\TestCase` for feature tests, remove that class from the local `uses()` call in the overlay tests. Run [`verify-examples.sh`](../scripts/verify-examples.sh) for static checks, or pass `--app` to run isolated route, scheduler, Pint and Pest checks against a disposable Laravel application. The script copies the supplied app to a fresh temporary directory first and forces SQLite in-memory settings; it performs no installs and does not write to the supplied app or the installed skill.
 
-```php
-use App\Jobs\SendBookingConfirmation;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schedule;
+SQLite query-plan checks only detect accidental index removal in the fixture. Before release, inspect `EXPLAIN`, and `EXPLAIN ANALYZE` only on a safe replica or fixture, on the production engine. Compare estimated versus actual rows, join fan-out, scans, sorts, spills and lock waits.
 
-Schedule::call(function (): void {
-    DB::table('booking_outbox')->whereNull('sent_at')
-        ->select('slot_id')->chunkById(100, function ($batch): void {
-            foreach ($batch as $row) {
-                SendBookingConfirmation::dispatch((int) $row->slot_id);
-            }
-        }, 'slot_id');
-})->name('relay-confirmations')->everyMinute()->withoutOverlapping();
-```
+## What still needs a real integration test
 
-Run the scheduler and an asynchronous worker with a shared lock cache. Job uniqueness reduces redundant pushes. It cannot cover a crash between provider acceptance and `sent_at`. That retry must use the **same key**. A plain SMTP send has no such guarantee. `sent_at` means provider acknowledgment, not inbox delivery.
-
-The relay scans all pending rows in bounded pages. The job attempt cap is per dispatch; this demonstration will redispatch permanent failures. Before deploying, classify permanent failures, persist a retry budget and next attempt time, quarantine exhausted rows for review and alert on oldest pending age.
-
-## Exercise the contract
-
-### `tests/Feature/BookingTest.php`
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use App\Jobs\SendBookingConfirmation;
-use Illuminate\Auth\GenericUser;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\Request as OutboundRequest;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Queue;
-
-uses(Tests\TestCase::class, RefreshDatabase::class);
-
-beforeEach(function (): void {
-    DB::table('users')->insert([
-        ['id' => 1, 'name' => 'Ada', 'email' => 'ada@example.test', 'password' => 'disabled'],
-        ['id' => 2, 'name' => 'Lin', 'email' => 'lin@example.test', 'password' => 'disabled'],
-    ]);
-    DB::table('room_slots')->insert([
-        'id' => 7, 'room_id' => 3, 'starts_at' => now()->addDay()->startOfHour(),
-    ]);
-});
-
-test('one member wins and another cannot see or replace the booking', function (): void {
-    $data = ['slot_id' => 7, 'title' => 'Design review'];
-    $this->postJson('/bookings', $data)->assertUnauthorized();
-    $this->actingAs(new GenericUser(['id' => 1]));
-    $this->postJson('/bookings', $data + ['user_id' => 2])->assertUnprocessable();
-    $this->postJson('/bookings', $data)->assertCreated()->assertJsonPath('data.id', 7);
-    $this->getJson('/bookings/7')->assertOk()->assertJsonPath('data.title', 'Design review');
-    $this->actingAs(new GenericUser(['id' => 2]));
-    $this->postJson('/bookings', $data)->assertConflict();
-    $this->getJson('/bookings/7')->assertNotFound();
-    $this->getJson('/bookings')->assertJsonCount(0, 'data');
-    $this->assertDatabaseHas('room_slots', ['id' => 7, 'user_id' => 1]);
-    $this->assertDatabaseCount('booking_outbox', 1);
-});
-
-test('the relay recovers a pending confirmation and retries with the same key', function (): void {
-    Queue::fake();
-    $this->actingAs(new GenericUser(['id' => 1]));
-    $this->postJson('/bookings', ['slot_id' => 7, 'title' => 'Review'])->assertCreated();
-    $this->artisan('schedule:run')->assertSuccessful();
-    Queue::assertPushed(SendBookingConfirmation::class, fn ($job) => $job->slotId === 7);
-
-    config(['services.confirmations.url' => 'https://notify.example.test/bookings']);
-    Http::preventStrayRequests();
-    Http::fake(['notify.example.test/*' => Http::sequence()->pushStatus(503)->pushStatus(202)]);
-    $job = new SendBookingConfirmation(7);
-    expect(fn () => $job->handle())->toThrow(RuntimeException::class, 'Confirmation not acknowledged');
-    $this->assertDatabaseHas('booking_outbox', ['slot_id' => 7, 'sent_at' => null]);
-    $job->handle();
-    $job->handle();
-    Http::assertSentCount(2);
-    Http::assertSentInOrder(array_fill(0, 2, fn (OutboundRequest $r) =>
-        $r->hasHeader('Idempotency-Key', 'booking:7:confirmed')
-    ));
-    expect(DB::table('booking_outbox')->value('sent_at'))->not->toBeNull();
-});
-
-arch('reservation code uses strict types')
-    ->expect([App\Actions\ReserveSlot::class, SendBookingConfirmation::class])
-    ->toUseStrictTypes();
-```
-
-If `tests/Pest.php` already binds `Tests\TestCase` for feature tests, remove that class from the local `uses()` call. Run `vendor/bin/pest tests/Feature/BookingTest.php` in the disposable app with a test application key. Run `php artisan route:list --path=bookings` and `php artisan schedule:list` to check registration.
-
-**Prove rollback in the SQLite fixture.** With member `1` and free slot `7`, force the second write to fail. A failure before the first write would not test atomicity. Run this in its own disposable test transaction:
-
-```php
-DB::statement("CREATE TRIGGER reject_outbox BEFORE INSERT ON booking_outbox
-    BEGIN SELECT RAISE(ABORT, 'outbox unavailable'); END");
-expect(fn () => (new App\Actions\ReserveSlot())(1, 7, 'Review'))
-    ->toThrow(Illuminate\Database\QueryException::class, 'outbox unavailable');
-$this->assertDatabaseHas('room_slots', ['id' => 7, 'user_id' => null, 'title' => null]);
-$this->assertDatabaseCount('booking_outbox', 0);
-```
-
-**What still needs a real integration test:** use two independent connections on the production engine. Synchronize two requests just before the update, release both, and assert one `201`, one `409`, one owner and one outbox row. Kill a worker after provider acceptance, replay, and check the provider recorded one effect. The sequential test and HTTP fake alone cannot establish those guarantees.
+Use two independent connections on the production engine. Synchronize two requests just before the update, release both, and assert one `201`, one `409`, one owner and one outbox row. Also claim one outbox row from concurrent workers and kill a worker after provider acceptance. Replay the event and verify the provider recorded one effect. The sequential tests, HTTP fake and SQLite fixtures cannot establish those guarantees.

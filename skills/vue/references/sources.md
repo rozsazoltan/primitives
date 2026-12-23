@@ -1,5 +1,7 @@
 # Vue verified sources
 
+For offline apps: [service worker installation](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers), [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) and [storage quotas and eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
+
 Access date: 2026-12-22. Links were fetched and reviewed while building this skill. Registry versions came from npm metadata on the same date; always inspect the target project's installed versions.
 
 ## User-supplied entry points

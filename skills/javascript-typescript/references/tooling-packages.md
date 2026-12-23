@@ -101,7 +101,12 @@ Apply Anthony Fu's [dependency categories](https://antfu.me/posts/categorize-dep
 | Types-only imports | `devDependencies` or `dependencies` if published declarations reference them | Emitted `.d.ts` resolves for consumers |
 | Tests, lint, build and local tooling | `devDependencies` | CI installs from lockfile; no runtime imports leak in |
 
-Keep one package manager and lockfile per repository unless the project explicitly supports another. Use frozen installs in CI (`npm ci`, `pnpm install --frozen-lockfile` or the project's equivalent).
+Keep one package manager and lockfile per repository unless the project explicitly supports another. Use frozen installs in CI (`npm ci`, `pnpm install --frozen-lockfile` or the project's equivalent), and review lockfile diffs with dependency changes.
+
+- Before adding a package, verify its exact identity, source, maintainer, release, lifecycle scripts, transitive dependencies and license; use the smallest maintained dependency set.
+- Avoid ad hoc `npx`/`npm exec` downloads and remote shell installers for tools; prefer repository-pinned binaries.
+- Treat audit results as signals, not proof. Never expose secrets or broad credentials to install scripts.
+- Review install scripts before running them; do not disable them blindly when packages require them.
 
 ## ESLint and Prettier
 

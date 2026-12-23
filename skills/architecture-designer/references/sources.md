@@ -59,6 +59,8 @@ Research snapshot: 2026-12-22. Use official documentation for API contracts, pra
 
 ## TypeScript, JavaScript and web platform
 
+- [npm package.json: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#peerdependencies) for compatibility with the host runtime.
+
 - MDN JavaScript Guide: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide
 - Node.js docs: packages https://nodejs.org/api/packages.html ; ESM https://nodejs.org/api/esm.html ; test runner https://nodejs.org/api/test.html ; TypeScript support https://nodejs.org/api/typescript.html
 - TypeScript Design Goals: https://github.com/microsoft/TypeScript/wiki/TypeScript-Design-Goals
@@ -75,6 +77,16 @@ Research snapshot: 2026-12-22. Use official documentation for API contracts, pra
 - Addy Osmani: Brownfield Agentic Engineering https://addyosmani.com/blog/brownfield-agentic-engineering/ ; Agentic Code Quality https://addyosmani.com/blog/agentic-code-quality/ ; blog https://addyosmani.com/blog/
 - Jake Archibald, web platform writing: https://jakearchibald.com/
 - Vue ecosystem references: VueUse https://vueuse.org/ ; Vue Router https://router.vuejs.org/ ; Pinia https://pinia.vuejs.org/ ; Vite https://vite.dev/guide/ ; Vue style guide https://vuejs.org/style-guide/
+
+## API contracts and offline clients
+
+- [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html), [HTTP preconditions](https://www.rfc-editor.org/rfc/rfc9110.html#section-13) and [HTTP caching](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2).
+- MDN: [service workers](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers), [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API), [storage quotas](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria), [Web Storage](https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API) and [Web Crypto limitations](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API).
+
+## Security verification
+
+- Select applicable [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) requirements for web boundaries. Use the [Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) to derive denied-object and cross-tenant tests.
+- Use [NIST SSDF](https://csrc.nist.gov/Projects/ssdf) for development and release practices, including dependency review. Mapping a control to an ADR does not prove implementation or compliance.
 
 ## Architecture documentation
 

@@ -34,7 +34,7 @@ The [Vue watch handle](https://vuejs.org/api/reactivity-core.html#watch) and [Wu
 
 ## Worked decision: who owns an optional dependency?
 
-For a reusable component distributed as a package, use [Anthony Fu's dependency categories](https://antfu.me/posts/categorize-deps) to distinguish host-owned Vue from build-only tooling. Transfer the question to Cargo by asking which optional integrations belong behind features. Do not translate peer dependencies into features mechanically: [Cargo can unify features across consumers](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification). Verify the actual packaged JS consumer and the supported Cargo feature combinations separately.
+For a reusable component, use [Anthony Fu's dependency categories](https://antfu.me/posts/categorize-deps) to separate build tools from runtime needs. If the component shares the consumer's Vue runtime, declare the tested host range in [npm `peerDependencies`](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#peerdependencies) and keep Vue external to the bundle. Transfer the question to Cargo by asking which optional integrations belong behind features. Do not translate peer dependencies into features mechanically: [Cargo can unify features across consumers](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification). Verify the actual packaged JS consumer and the supported Cargo feature combinations separately.
 
 ## ADR output
 

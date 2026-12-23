@@ -2,6 +2,12 @@
 
 This is a dated starting map, not a fixed bibliography. Follow the target's own `references/sources.md` for its verified canonical list, then re-check each entry against current upstream pages and release notes before repeating a claim. Prefer a specific chapter, section or release over a landing page.
 
+## Security across targets
+
+- For PHP/Rust APIs and JS/Vue consumers, check the project's [OpenAPI](https://spec.openapis.org/oas/v3.1.1.html) version, [HTTP preconditions](https://www.rfc-editor.org/rfc/rfc9110.html#section-13), [HTTP caching](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2) and [browser storage limits](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
+- For web controls, select relevant [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) requirements and [authorization checks](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html). Verify the target framework's actual enforcement point.
+- For dependencies and release practices, consult [NIST SSDF](https://csrc.nist.gov/Projects/ssdf). For tool-using agents, review [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html). Neither source certifies a package.
+
 ## Laravel
 
 **Official contracts**

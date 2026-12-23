@@ -1,0 +1,6 @@
+**Target:** [one skill and verified package path; review or edit]
+**Baseline/date:** [package and runtime versions, source URL and access date]
+**Changed:** [paths and why; separate upstream requirements from local judgment, or say no edits]
+**Verified:** [command, exit status, observation and evidence path; distinguish review from execution]
+**Limits:** [skipped checks, inaccessible sources, unresolved conflicts and remaining risk]
+**Next step (if requested):** [separate decision or approval needed]

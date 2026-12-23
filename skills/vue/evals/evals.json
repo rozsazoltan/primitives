@@ -1,0 +1,36 @@
+{
+  "skill_name": "vue",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A Pinia search for the old filter finishes after the new search. Sometimes we leave the screen mid-request. What should the component and store do?",
+      "expected_output": "Prevent stale state across requests and disposal.",
+      "files": [],
+      "expectations": [
+        "Guard state writes against stale requests even if abort fails.",
+        "Cancel or invalidate work on disposal."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "After sign-in the Vue app follows a return query parameter. How should we implement that safely and protect the board?",
+      "expected_output": "Use a controlled route destination and server authorization.",
+      "files": [],
+      "expectations": [
+        "Map allowed destinations to named routes with a safe fallback.",
+        "Require server authorization independently of client navigation."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "What does scripts/verify-docs.mjs verify in the Vue skill, and what does it not prove about the task board?",
+      "expected_output": "Separate offline link checking from runtime and backend validation.",
+      "files": [],
+      "expectations": [
+        "Check Markdown files for local relative link targets and exit nonzero when a link is missing.",
+        "Skip code fences and external or anchor-only links; the check is read-only and does not run vue-tsc, tests, browser or backend checks.",
+        "Server authorization and real offline storage or sync remain unverified by this script."
+      ]
+    }
+  ]
+}

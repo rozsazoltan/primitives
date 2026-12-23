@@ -1,5 +1,7 @@
 # Laravel verified sources
 
+For public resources and cache policy: [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html), [HTTP preconditions](https://www.rfc-editor.org/rfc/rfc9110.html#section-13) and [HTTP caching](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2).
+
 Research snapshot: 2026-12-22. Match API details to the installed framework and database driver. Use Packagist metadata for versions and the workload's execution plan for performance claims.
 
 ## User-supplied entry points

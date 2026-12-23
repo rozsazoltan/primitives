@@ -1,6 +1,6 @@
 # Worked example: from constraints to ADRs
 
-Two related scenarios show how to apply the process. The numbers are illustrative planning inputs, not benchmarks; replace them with measured project facts.
+Two related scenarios show how to apply the process. The numbers are illustrative planning inputs, not benchmarks; replace them with measured project facts. For a filled record, public contract payloads and machine-checkable offline-sync outcomes, see [concrete examples](../examples/README.md).
 
 ## Scenario A — greenfield field-service booking platform
 

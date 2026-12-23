@@ -2,6 +2,20 @@
 
 Use this guide when a project uses Laravel for Rust or when integrating Rust with a Laravel PHP application. Baseline checked 2026-12-22. **Laravel Rust is beta**: releases before 1.0 may include breaking API/configuration changes. Read the crate's version-matched docs and upgrade log before changing code; do not treat Laravel PHP idioms as drop-in equivalents.
 
+The [runnable standalone example](../examples/laravel-rust/result-option.rs) uses std Rust only. The framework excerpts in this guide are **pinned to a Laravel Rust beta application** and are not standalone-compilable; the [examples README](../examples/laravel-rust/README.md) lists their app requirements and the boundary checked offline.
+
+## From Laravel PHP to Rust
+
+When the project chooses Laravel Rust, start with its conventions. Use the installed crate and generated application as the API reference. Explain only the language difference that matters to the task. For plain Rust work, use the framework analogy only if it clarifies the decision.
+
+**Example request:** “My PHP action returns an empty result if there is no matching slot. How do I handle that in Rust?”
+
+**Expected decision:** preserve the difference between no authorized match and a failed query. In PHP, a successful `first()` can return `null` while a database error throws. In Rust, a repository can express the two outcomes as `Result<Option<Slot>, E>`. Check the driver's actual return type before adapting it. This standalone example shows the mapping, not a framework signature:
+
+Runnable standalone example: [result-option.rs](../examples/laravel-rust/result-option.rs). It uses no framework types and is checked offline by `scripts/verify.sh`.
+
+`?` propagates a failure. `map` moves the owned string out of a matching row without cloning it. The HTTP handler can now map a missing scoped record to `404` and handle an outage separately without exposing database details. Calling `.ok().flatten()` would hide the outage as a missing record.
+
 ## What it is
 
 - Taylor Otwell's announcement describes Laravel Rust as Laravel's full-stack philosophy reimagined in idiomatic Rust, built on Axum and Tokio, with routing, middleware, sessions, authentication, typed validation, models, queues, durable workflows, mail, broadcasting, Inertia and testing helpers.
@@ -40,37 +54,23 @@ tests/                # integration tests; each file is a separate crate
 
 Routes are registered in `src/routes/*.rs` and point to async handlers:
 
-```rust
-use laravel::prelude::*;
-
-use crate::http::handlers::posts;
-
-pub fn routes(route: &mut Router) {
-    route.get("/posts", posts::index);
-    route.get("/posts/{post}", posts::show);
-    route.post("/posts", posts::store);
-}
-```
+Pinned Laravel Rust beta excerpt: [framework/routes.rs](../examples/laravel-rust/framework/routes.rs).
 
 Handlers use typed input and validation attributes instead of untyped request arrays:
 
-```rust
-use laravel::prelude::*;
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct NewPost {
-    #[validate(required, max_length(255))]
-    pub title: String,
-    #[validate(required)]
-    pub body: String,
-}
-
-```
+Pinned Laravel Rust beta excerpt: [framework/input-validation.rs](../examples/laravel-rust/framework/input-validation.rs).
 
 - Read the validation docs for arrays, enums, IDs, file uploads, authorization rules and custom messages before extending this pattern.
 - Extract `Valid(input): Valid<NewPost>` in `store`. Derive the author ID from the authenticated context, authorize publication, and pass the allowed fields to a bound SQL insert. Return a typed response or Inertia page. Put reusable domain logic outside HTTP handlers.
 - Inertia pages are rendered with typed props; see `laravel::inertia` and the generated frontend conventions.
+
+## Document a public API for JS/Vue
+
+Define a response type separate from database rows. Select only permitted fields; omit internal IDs, tenant keys and schema metadata. Document a bounded page in [OpenAPI](https://spec.openapis.org/oas/v3.1.1.html), including permissions, ordering, cursor expiry, error codes, cache rules and examples. Avoid serializing a database integer into a JS number when it can exceed the safe range.
+
+For `GET /v1/availability?limit=20`, an example shared with PHP is `{"items":[{"id":"s_8","startsAt":"2026-12-23T09:00:00Z"}],"next":null}`. Validate `1..=50` before querying, use a stable tie-breaker and cap serialized bytes too. Check the actual JSON with the JS parser: a missing `next` differs from `null`. Authorize before returning `304`; an offline snapshot is never evidence that a slot is still available.
+
+Keep the wire contract stable across crate changes. This example returns `422` for an out-of-range limit. Compare one common success and the highest-risk failure against the PHP implementation. Use a parity fixture instead of duplicating every framework test.
 
 ## Start with the SQL result
 
@@ -87,48 +87,11 @@ Add a migration rather than editing one that already ran. Derive join keys and c
 - Use `laravel::queue` for queued work. Use `laravel::task` for concurrent/background work instead of raw `tokio::spawn`: the docs state Laravel's task helpers propagate application context and tracing spans, so `resolve`, config, HTTP client and logging keep working.
 - `task::try_join!` runs independent operations concurrently, returns outputs in order and short-circuits on the first error. Limit concurrency for large fan-out and keep blocking work off runtime threads.
 
-```rust
-use laravel::db;
-use laravel::prelude::*;
-use laravel::task;
-use serde_json::json;
-
-pub async fn show() -> laravel::Result<Json<serde_json::Value>> {
-    let (users, orders) = task::try_join!(
-        db::table("users").count(),
-        db::table("orders").count(),
-    )?;
-
-    Ok(Json(json!({ "users": users, "orders": orders })))
-}
-```
+Pinned Laravel Rust beta excerpt: [framework/tasks.rs](../examples/laravel-rust/framework/tasks.rs).
 
 - For multi-day/multi-step processes (onboarding, reminders, waits for webhooks), use durable workflows instead of chaining sleeps/jobs manually:
 
-```rust
-use laravel::queue::Queueable;
-use laravel::time::ToSpan;
-use laravel::workflow::{Run, workflow};
-
-#[derive(Queueable)]
-pub struct OnboardUser {
-    pub user_id: i64,
-}
-
-#[workflow]
-impl OnboardUser {
-    async fn handle(self, run: &Run) -> laravel::Result<()> {
-        run.step("send welcome email", self.send_welcome_email()).await?;
-        run.sleep(3.days()).await?;
-
-        if run.step("count projects", self.count_projects()).await? == 0 {
-            run.step("send tips", self.send_tips()).await?;
-        }
-
-        Ok(())
-    }
-}
-```
+Pinned Laravel Rust beta excerpt: [framework/workflow.rs](../examples/laravel-rust/framework/workflow.rs).
 
 The methods referenced inside `run.step(...)` are application step methods; check the workflow docs for their accepted signatures and rules for changing a workflow with runs in flight. Each step is persisted and resumed across sleeps, webhooks, deploys and worker restarts.
 
@@ -136,14 +99,7 @@ The methods referenced inside `run.step(...)` are application step methods; chec
 
 - Integration tests use `laravel::testing::prelude::*` and `#[laravel::test]`; requests run through the full middleware/routing/handler stack without binding a network port.
 
-```rust
-use laravel::testing::prelude::*;
-
-#[laravel::test]
-async fn the_application_returns_a_successful_response(app: Application) {
-    app.get("/").await.assert_ok();
-}
-```
+Pinned Laravel Rust beta excerpt: [framework/tests.rs](../examples/laravel-rust/framework/tests.rs).
 
 - Use response assertions (`assert_see`, `assert_cookie`, JSON macros, status helpers) and database refresh as documented. The testing module also supports faking workflow starts and running workflows in tests.
 - Deployment docs cover building a production binary, environment configuration, graceful shutdown, load balancers, health checks and running migrations/queues; read the version-matched docs before changing server settings.

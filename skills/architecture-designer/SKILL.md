@@ -1,52 +1,31 @@
 ---
 name: architecture-designer
-description: Use when designing, reviewing or evolving software architecture, comparing stacks or planning a migration. Translate practitioner lessons across PHP, Rust, Vue and JS/TS into data ownership, failure contracts, verification plans and small ADRs.
+description: Design or review system boundaries, migrations, ADRs and public API contracts. Use for PHP or Rust backends serving JS/Vue clients, offline Tauri capture, sync conflicts, ownership, privacy and resource trade-offs, even when the question is whether to change architecture at all.
 ---
 
-# Architecture Designer
+# Architecture decisions
 
-Sources checked 2026-12-22. This is a process skill, not a stack mandate: constraints, existing code and measured needs outrank any pattern or practitioner preference. Verify APIs and version claims in the current project before applying an example.
+Start with the decision that would be expensive to undo. State who needs what, which constraint binds and what must survive failure. Verify versions and current behavior before treating an example as a contract.
 
-## Core stance
+## Choose the first question
 
-- Start with people, constraints, quality scenarios and data ownership. Architecture is the set of decisions that are expensive to change later, plus the reasoning and evidence recorded around them.
-- Prefer the simplest architecture that meets current requirements with a credible path to change. A modular monolith is the default; extract a service only when independent deployment, scaling, compliance or team ownership justifies the operating cost.
-- Follow the ecosystem's grain: use framework conventions and built-in features before inventing a parallel abstraction. Use explicit types and domain modeling where they encode invariants, and runtime validation at trust boundaries.
-- Make hidden constraints visible and executable: repository conventions, static analysis, architecture tests, contract tests, runbooks, CI checks and reproducible environments are part of the architecture, not cleanup after it.
-- Record consequential decisions as small ADRs with context, alternatives, consequences and revisit triggers. Supersede decisions; do not rewrite history to look omniscient.
-- Deliver in thin vertical slices and validate risky assumptions early. Prefer reversible choices until evidence supports an irreversible commitment.
-- Design for both humans and agents: explicit conventions and guardrails help contributors and automation make safe changes. Automated checks gate routine work; irreversible, external or security-sensitive actions still need human approval.
-- Do not cite a named practitioner as an authority to end debate. State the principle, its source, the local trade-off and what evidence would change your mind.
-- For a cross-stack decision, name the invariant, compare mechanisms in both runtimes and specify one shared acceptance test plus one case where the analogy breaks.
-- Primary guidance comes from official docs, release notes and named practitioners; the author's archived Stack Overflow answers and repository conventions are optional historical evidence, not authority. Verify current APIs and record the installed baseline before applying them.
+Open only the matching guide. Follow another link when a concrete uncertainty remains.
 
-## Choose the load path
-
-Read only the row that matches the decision; do not preload every reference. Use official docs and practitioner sources for claims, and verify API behavior against the target project before recommending it.
-
-| Task | Read first |
+| Question | Start here |
 | --- | --- |
-| Requirements, constraints, quality attributes, data and brownfield discovery | [references/discovery.md](references/discovery.md) |
-| End-to-end design workflow, decision matrix, failure analysis, ADR and delivery plan | [references/design-process.md](references/design-process.md) |
-| Moving a pattern between languages, Laravel PHP to Rust, shared contracts and counterexamples | [references/cross-stack-decisions.md](references/cross-stack-decisions.md) |
-| Source-backed principles from Taylor Otwell, Evan You, Anthony Fu, Nuno Maduro, Brent Roose and Rust/TypeScript/testing practitioners | [references/practitioner-principles.md](references/practitioner-principles.md) |
-| Complete worked example: greenfield booking platform and brownfield evolution | [references/examples.md](references/examples.md) |
-| Design review rubric and red flags | [references/checklist.md](references/checklist.md) |
-| Verified links and attribution | [references/sources.md](references/sources.md) |
+| Missing requirements, brownfield behavior or measurable quality targets? | [Discovery](references/discovery.md) |
+| Who owns the write? What crosses the network or survives offline? | [API, encryption, sync and review](references/offline-api.md) |
+| Does a PHP guarantee survive a move to Laravel Rust or another runtime? | [Cross-stack decisions](references/cross-stack-decisions.md) |
+| Which boundary or deployment option pays for itself? | [Design process](references/design-process.md) |
+| How does the choice play out in a booking system? | [Worked designs](references/examples.md) |
+| Does an existing design meet its constraints? | [Review checklist](references/checklist.md) |
+| Why prefer a particular technique? | [Practitioner trade-offs](references/practitioner-principles.md) |
+| Need a filled record, public contract or executable sync scenarios? | [Concrete examples and offline-sync fixtures](examples/README.md) |
+| Which primary source supports the claim? | [Sources](references/sources.md) |
 
-## Choose the mode
+## Make the choice testable
 
-| Situation | Approach |
-| --- | --- |
-| **Greenfield** | Run discovery, sketch at least two viable options, select the smallest complete baseline, define boundaries and verification, then slice delivery. |
-| **Brownfield** | Treat the repository as incomplete documentation: observe behavior, tests, data flows and operational constraints before proposing changes; evolve in reversible steps. |
-| **Review** | Compare the actual system and evidence against stated constraints; separate correctness/security risks from style preferences and name the decision each finding affects. |
-| **Targeted decision** | Run only the affected part of discovery and process, but still record alternatives, consequences and a revisit trigger. |
-
-## Expected output
-
-A useful architecture answer contains: the constraints and top quality scenarios; a boundary/data ownership view; key runtime flows and failure handling; deployment and operations notes; verification evidence/plan; an ADR list with decisions and revisit triggers; open questions and assumptions. Do not produce a diagram-only answer when decisions remain unmade.
-
-## Revisit a decision
-
-When a runtime, provider or framework changes, read the ADR's original constraint and compare the old and new contracts. Re-run the shared fixture and failure drill before changing the recommendation. Update the source date, record any changed assumptions and link a superseding ADR if the decision changes. A new release alone is not evidence that a migration pays off.
+1. Compare keeping or tuning the current design with the smallest viable change. For greenfield work, start with a modular monolith. Pay for a service only when independent operation solves a demonstrated constraint. Prefer native mechanisms. Check practitioner advice against current official contracts and local measurements.
+2. Trace one operation from authenticated input to durable effect. Name the writer, object and tenant checks, validation, resource limits, secrets excluded from logs, dependency trust and deployment privileges. Separate delivery retries from independent observations: one operation may recur, and two reports may describe one event.
+3. Demonstrate the decision with observable before/after state. For offline sync, show the official value and retained evidence for retry, agreement and disagreement under both automatic and review policies. A receipt proves delivery, not approval. For migration, identify the single writer before and after cutover, the reversible read path, and the shared contract test that would trigger rollback.
+4. Return the decision, rejected alternative, evidence gaps and smallest reversible slice with rollback criteria. For reviews, rank correctness and security ahead of preferences. For consequential choices, fill the [decision record](assets/decision.md); rerun the failure drill before superseding an ADR. Seek approval for external, irreversible or security-sensitive actions.

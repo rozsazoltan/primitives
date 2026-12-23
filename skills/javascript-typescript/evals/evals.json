@@ -1,0 +1,37 @@
+{
+  "skill_name": "javascript-typescript",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Our TypeScript client reads JSON from a slow endpoint with no Content-Length. How do we keep it safe on mobile?",
+      "expected_output": "Limit actual bytes, cancel and validate decoded data.",
+      "files": [],
+      "expectations": [
+        "Cap actual streamed bytes independently of headers.",
+        "Cancel on failure or deadline.",
+        "Validate the runtime shape after decoding."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A Node ESM library typechecks but consumers cannot import the published entry. How do you diagnose it?",
+      "expected_output": "Inspect actual package exports and test consumption outside the workspace.",
+      "files": [],
+      "expectations": [
+        "Check runtime exports against emitted files.",
+        "Consume a packed artifact from an isolated project."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "How can I verify the TypeScript example package and its public exports without installing dependencies or using the network?",
+      "expected_output": "Run the read-only verifier against existing dependencies and state what a linked consumer does not prove.",
+      "files": [],
+      "expectations": [
+        "Run node scripts/verify-examples.mjs --node-modules <path>; it copies examples to scratch and links existing dependencies rather than installing.",
+        "Run type checks, lint, format, Vitest, build, a clean consumer import/type check and CLI smoke check.",
+        "It validates a symlinked built package rather than a packed tarball, so release checks still need a packed artifact and a real endpoint is not proven."
+      ]
+    }
+  ]
+}

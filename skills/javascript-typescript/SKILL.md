@@ -1,49 +1,34 @@
 ---
 name: javascript-typescript
-description: Use when writing, reviewing, debugging, testing or upgrading JavaScript or TypeScript code. Covers modern JavaScript runtime and DOM boundaries, TypeScript type-system design and strictness, tsconfig, ESM packages and publishing, ESLint and Prettier, Vitest and Node testing and a complete worked example, grounded in official docs and named practitioners.
+description: Use for JavaScript or TypeScript work involving runtime or browser APIs, type design, packages and tooling, tests, API clients, security, or upgrades.
 ---
 
-# JavaScript & TypeScript
+# JavaScript and TypeScript workflow
 
-Establish the target runtimes (browsers, Node, workers, edge) and inspect `package.json`, the lockfile, `tsconfig.json`, bundler and test config. Check the [toolchain intersection](references/upgrading.md) before choosing versions. The TypeScript 7.1.2 release and typescript-eslint 8.77.0 are not compatible; the [worked example](references/examples.md) uses TypeScript 6.
+Inspect the runtime, package manager, lockfile, compiler, bundler and test config before choosing APIs or versions. The worked example targets TypeScript 6; use [upgrading.md](references/upgrading.md) for the current toolchain intersection.
 
-## Core stance
+## Route by task
 
-- Types are a design and editor tool, not runtime validation. Validate JSON, forms, storage and messages where they enter the program; keep runtime guards next to the types they prove.
-- Model the domain with narrow unions, discriminated states and explicit boundaries. Prefer simple, readable types over type-level puzzles unless the project is a type library.
-- Keep modules and package boundaries explicit. Match the module format, compiler settings and build tool to the actual runtime; avoid accidental dual-package or resolution mismatches.
-- Treat lint, formatting, type checking, tests and builds as separate checks with distinct jobs. Enable type-aware lint rules where they catch real defects; format with Prettier instead of lint rules.
-- Test behavior and contracts, not implementation details. Inject I/O boundaries so async, timeout and failure paths stay deterministic.
-- Upgrade one layer at a time with the lockfile, release notes and a passing check baseline. Read the current docs before copying older patterns.
-
-## Choose the load path
-
-Read only the row that matches the current task; do not preload every reference. Current official docs, upstream release notes and named practitioners are the first authority. Archived cases are a supplemental lookup for historical symptoms, not an API contract.
+Read only the matching guide. Use official docs, release notes and named practitioners for current behavior; archived answers are historical leads, not contracts.
 
 | Task | Read first |
 | --- | --- |
-| Modern JavaScript: values, equality, functions, modules, async, DOM boundaries | [references/javascript-language.md](references/javascript-language.md) |
-| TypeScript modeling, narrowing, generics, utility types, modules and errors | [references/typescript-types.md](references/typescript-types.md) |
-| tsconfig, ESM/package publishing, dependency categories, ESLint, Prettier, builds | [references/tooling-packages.md](references/tooling-packages.md) |
-| Vitest projects, Node tests, async/type tests, linting quality and CI | [references/testing-quality.md](references/testing-quality.md) |
-| Complete TypeScript package and CLI with config, runtime parsing and tests | [references/examples.md](references/examples.md) |
-| Upgrade TypeScript, Node, Vite, Vitest, ESLint or module format | [references/upgrading.md](references/upgrading.md) |
-| Optional archive lookup: supplemental Stack Overflow cases | [references/cases.md](references/cases.md) |
-| Verified links and evidence behind this skill | [references/sources.md](references/sources.md) |
+| Runtime, modules, browser/DOM, async, API or offline behavior | [references/javascript-language.md](references/javascript-language.md) |
+| Type modeling, narrowing, generics, declarations and errors | [references/typescript-types.md](references/typescript-types.md) |
+| tsconfig, ESM, package boundaries, dependencies and builds | [references/tooling-packages.md](references/tooling-packages.md) |
+| Vitest, Node tests, async/type tests, lint and CI | [references/testing-quality.md](references/testing-quality.md) |
+| Complete package/CLI, bounded API client, retry/sync model and tests | [references/examples.md](references/examples.md); runnable package in [examples/README.md](examples/README.md) |
+| Verify examples, package exports and clean consumer without installs or network | [scripts/verify-examples.mjs](scripts/verify-examples.mjs) |
+| Runtime, compiler, package or test-tool upgrades | [references/upgrading.md](references/upgrading.md) |
+| Historical symptom lookup only | [references/cases.md](references/cases.md) |
+| Official references and evidence | [references/sources.md](references/sources.md) |
 
-## Optional archived cases
+## Workflow and safety
 
-[references/cases.md](references/cases.md) indexes relevant historical questions from the repository snapshot (`stackoverflow/rozsazoltan`, archived 2026-12-22). It is an optional lead, not primary guidance. Framework-specific cases live in the Laravel and Vue skills; styling cases live in the Tailwind CSS skill when installed. Answers may predate current versions or TypeScript 7; verify every claim against current docs and the installed toolchain.
-
-## Default verification commands
-
-Use the project's own scripts and package manager when present. A typical order is:
-
-```bash
-npm run typecheck   # tsc --noEmit or the project's equivalent
-npm run lint
-npm test
-npm run build
-```
-
-For a project without scripts, call the local binaries (for example `npx tsc --noEmit`, `npx eslint .`, `npx vitest run`, `npx prettier --check .`) after confirming they are installed in the project.
+1. Match the module format and compiler settings to the actual host. Prefer narrow domain unions and simple types; types do not validate runtime data.
+2. Parse untrusted JSON, forms, storage and messages at entry points. Keep guards beside the types they establish; inject I/O for deterministic timeout, cancellation and failure tests.
+3. For API clients, copy [assets/api-client-contract.md](assets/api-client-contract.md). Set byte, item, depth, work, time, concurrency, queue and retry budgets before buffering or parsing; do not trust `Content-Length` alone.
+4. Define cancellation and stale-response behavior. Specify offline cache scope, maximum age/size, invalidation and user-visible stale/offline/error states rather than implying online success.
+5. Authenticate and authorize each operation server-side using verified identity and tenant ownership. Keep secrets out of source, logs, errors, browser config, fixtures and artifacts.
+6. Review dependency provenance, release, install scripts, transitive risk and license; use the repository lockfile and frozen installs. Keep lint, format, type-check, tests and build separate.
+7. Test the changed contract and its highest-risk negative case: malformed/oversized input, access denial, timeout, abort, race or dependency failure. Use project scripts and report gaps.

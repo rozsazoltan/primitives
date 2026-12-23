@@ -1,5 +1,15 @@
 # Rust verified sources
 
+## CSV and MariaDB
+
+- [Andrew Gallant: CSV parsing and amortizing allocations](https://burntsushi.net/csv/), [csv::Reader::read_record](https://docs.rs/csv/latest/csv/struct.Reader.html#method.read_record).
+- [MariaDB bulk loading](https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/inserting-loading-data/load-data-into-tables-or-index/load-data-infile), [implicit commits](https://mariadb.com/docs/server/reference/sql-statements/transactions/sql-statements-that-cause-an-implicit-commit) and [ANALYZE FORMAT=JSON](https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/analyze-and-explain-statements/analyze-format-json).
+- [Rick James: index design](https://mariadb.com/docs/server/ha-and-performance/optimization-and-tuning/optimization-and-indexes/building-the-best-index-for-a-given-select) and [Sergei Petrunia: InnoDB buffer pool reads](https://petrunia.net/2023/09/26/analyze-formatjson-now-shows-innodb-buffer-pool-reads/).
+
+## Public APIs
+
+For public response types and conditional reads: [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html) and [HTTP preconditions](https://www.rfc-editor.org/rfc/rfc9110.html#section-13).
+
 Access date: 2026-12-22. Links were fetched while building this skill. Versions came from toolchain/registry metadata on the same date. Always inspect the project's pinned Rust toolchain, edition and Cargo.lock before applying advice.
 
 ## User-supplied sources

@@ -1,0 +1,37 @@
+{
+  "skill_name": "rust",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A 6 GB vendor CSV has quoted fields and repeated IDs. Transform it in Rust for MariaDB. How do we restart safely within 256 MB?",
+      "expected_output": "Bound parsing, persist progress and reconcile repeated identities.",
+      "files": [],
+      "expectations": [
+        "Parse quoted records with a CSV reader.",
+        "Bound memory by bytes, not just row count.",
+        "Use durable progress and handle conflicting duplicate IDs."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Port a PHP nullable customer lookup to Rust. Sometimes the database times out. How should the caller handle the result?",
+      "expected_output": "Distinguish a missing customer from an operational failure.",
+      "files": [],
+      "expectations": [
+        "Use Result<Option<T>, E> or an equivalent explicit three-way representation.",
+        "Treat timeout as an error distinct from absence."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "How do I run the bundled Rust examples offline, and which parts will still not be compiled or executed?",
+      "expected_output": "Use the scratch verifier with cached crates and report its remaining boundaries.",
+      "files": [],
+      "expectations": [
+        "Run sh scripts/verify.sh; it copies examples to a temporary directory and uses --offline --locked with cached locked crates rather than installing dependencies.",
+        "Check inventory, bounded Tokio examples, patterns, the CSV fixture and runnable Laravel Rust result-option example without writing a database or installed skill.",
+        "Pinned Laravel Rust framework excerpts and MariaDB SQL fixtures remain uncompiled or unexecuted."
+      ]
+    }
+  ]
+}

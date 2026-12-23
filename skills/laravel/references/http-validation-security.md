@@ -61,6 +61,14 @@ final class StoreBookingRequest extends FormRequest
 - Use `@vite`/asset helpers rather than unversioned hard-coded assets; avoid inline scripts with unsanitized server values.
 - Return consistent error payloads for APIs (message, errors, request id). In production, hide stack traces and internal exception messages.
 
+## Document an API for JS/Vue
+
+Make the [OpenAPI operation](https://spec.openapis.org/oas/v3.1.1.html) describe public fields and permissions, not tables. Include bounds, cursor order and expiry, examples, stable error codes, caching and version changes. Use an explicit SQL projection and an allowlisted response array, not the whole query result. Derive tenant scope from the authenticated membership. Validate input, authorize the requested action and scope the actual query.
+
+For `GET /v1/availability?limit=20`, validate an integer from 1 to 50. Order by start and a stable unique tie-breaker. Return opaque string IDs and UTC instants: `{"items":[{"id":"s_8","startsAt":"2026-12-23T09:00:00Z"}],"next":null}`. Keep the final page's `next` key. Bound response bytes as well as rows. This example uses `422` for out-of-range limits; match the consumer and Rust implementation rather than assuming parity.
+
+Recheck access before answering a conditional read. Use `no-store` for sensitive responses; never infer permission from cached data. For replayable offline writes, deduplicate a scoped operation ID in the mutation transaction and reject changed payloads under the same ID. Test one shared response fixture and the most consequential denial or replay, not every permutation at each layer.
+
 ## Security checklist
 
 - **Input**: `validated()` selects validated data; it does not reject every unexpected field. Restrict nested array keys and use `prohibited` for disallowed fields.

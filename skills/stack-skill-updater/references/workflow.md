@@ -17,8 +17,9 @@ Target slugs map directly to package folders:
 - If the request names several targets, confirm which one comes first and run this workflow for that target only. Return the report before starting another target as a new pass.
 - Reject unknown targets and explain the supported set. Do not silently substitute a similar skill.
 - Check the current branch, worktree and local changes. Preserve unrelated edits and never reset, discard or commit them.
-- Read only `<target>/apm.yml`, `<target>/SKILL.md` and the names/headings of its references. Open task-specific references after choosing the likely load path, not all at once.
 - If the target or desired result is ambiguous, ask before editing. An audit request permits findings, not rewrites.
+- Set the write boundary to the selected `skills/<target>` in the approved checkout. Inspect the package root and its ancestors first. Stop if a link redirects the package elsewhere. A second package, archive or repository-level file needs separate approval.
+- Check link containment as in step 5 before opening package files. Read only `<target>/apm.yml`, `<target>/SKILL.md` and the names/headings of its references. Open task-specific references after choosing the likely load path, not all at once.
 
 **Done when:** one target is named, its package state is understood and the write scope is clear.
 
@@ -80,7 +81,7 @@ Decide the file placements before editing:
   - Update commands, expected output, failure cases and upgrade notes together.
 - **Package metadata**
   - Update `apm.yml` when the skill description or package scope changes.
-  - Update `README.md` only if the package list, install command or external description changed.
+  - If the package list, install command or external description changed, propose the exact `README.md` edit and apply it only with separate approval.
 
 Avoid turning the target into a textbook. Add depth when it changes a decision, diagnoses a failure or demonstrates a pattern that a reader can actually apply.
 
@@ -90,7 +91,7 @@ Avoid turning the target into a textbook. Add depth when it changes a decision, 
 
 - Follow the repository's nearest instructions and existing conventions.
 - Use targeted edits; preserve existing comments, structure, line endings and unrelated sections.
-- Check for symlinks before writing any path. Edit the resolved target if a symlink is involved and verify the link remains intact.
+- Immediately before each write, resolve the destination and all existing parents, including those of new files. Check containment by path components, not string prefix. For a separately approved file, require that exact destination. Stop on dangling links, cycles, ambiguous paths or escapes; report the path without reading or editing the outside target. For an in-scope link, edit through it and verify the link and destination are unchanged.
 - Keep the target package self-contained: no broken relative links, no unexplained external context, no missing reference rows.
 - If a newly added source URL cannot be verified, do not present it as verified. Use a different primary page or record the limitation explicitly.
 - After edits, read the modified files and inspect the actual diff. Confirm that no second target, archive file or unrelated path changed.

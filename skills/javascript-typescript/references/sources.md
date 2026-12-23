@@ -1,5 +1,7 @@
 # Sources and evidence
 
+For API consumers: [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html), [HTTP preconditions](https://www.rfc-editor.org/rfc/rfc9110.html#section-13), [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) and [Web Crypto limitations](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API).
+
 Research snapshot: 2026-12-22. Check runtime behavior against the target platform and compatibility against npm package manifests and the project lockfile. Treat practitioner advice as a design choice and historical answers as reproductions, not current API contracts.
 
 ## Official language and runtime references

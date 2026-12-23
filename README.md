@@ -41,17 +41,19 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 
 ## Skills
 
+The five maintained stack skills and `stack-skill-updater` include optional `assets/` templates, runnable `examples/` where useful, focused `scripts/` for repeatable offline verification, and three `evals/evals.json` scenarios. Start with `SKILL.md` and open only the material relevant to the task; reference guides link to the canonical example files instead of duplicating code. Scripts never install dependencies, write into an installed skill, or change database state; some checks need project-provided toolchains or caches and say so. For a regression check, give separate sessions the same `prompt` with the previous and current skill. Keep `expected_output` and `expectations` hidden until grading. Record evidence for each criterion; a good answer does not prove that the example runs or that the host selects the skill automatically.
+
 | Package | Covers |
 | --- | --- |
-| `skills/architecture-designer` | Architecture design and review: cross-language decisions, Laravel PHP to Rust migration, data ownership, failure analysis, ADRs and verification |
+| `skills/architecture-designer` | Architecture design and review: [PHP/Rust APIs for offline JS/Vue clients](skills/architecture-designer/references/offline-api.md), Laravel PHP to Rust migration, data ownership, failure analysis, ADRs, verification and checked offline-sync fixtures |
 | `skills/caveman-skills` | Caveman communication skills: terse and Classical Chinese modes, commit and review helpers, compression, help, stats and cavecrew delegation (9 skills) |
 | `skills/hindsight-knowledge-bank-read` | Read-only Hindsight knowledge banks: list banks and documents, search passages |
 | `skills/hindsight-knowledge-bank-write` | Create banks and documents, replace or tag documents, delete one document after explicit confirmation; bank deletion is not supported |
 | `skills/hindsight-article-memory` | Save articles, links, screenshots or pasted text to the shared `dev-knowledge` bank with a summary and preserved original content |
 | `skills/hindsight-article-recall` | Read-only search of saved `dev-knowledge` articles for references related to the current task |
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
-| `skills/javascript-typescript` | Modern JavaScript and TypeScript: language and runtime, types and tsconfig, ESM packages, ESLint and Prettier, Vitest and Node tests, worked example and primary practitioner guidance (optional archive notes) |
-| `skills/laravel` | Laravel 13 and PHP: SQL-first data access, query plans, batched projections, validation, transactional outbox, queues, Pest, deployment and primary practitioner guidance (optional archive notes) |
+| `skills/javascript-typescript` | Modern JavaScript and TypeScript: language and runtime, types and tsconfig, ESM packages, ESLint and Prettier, Vitest and Node tests, runnable package/CLI and sync examples, offline verification and primary practitioner guidance (optional archive notes) |
+| `skills/laravel` | Laravel 13 and PHP: SQL-first data access, query plans, batched projections, validation, transactional outbox, queues, Pest, deployment, runnable overlay with import/outbox examples, isolated verification and primary practitioner guidance (optional archive notes) |
 | `skills/mariadb` | MariaDB agent skills: SQL statements, functions, client tools, connectors, query optimization, migrations, schema management, vector search and Laravel (86 skills) |
 | `skills/mengto-3d` | MengTo 3D: Three.js scenes, materials, lighting, cameras and procedural environments (51 skills) |
 | `skills/mengto-codex` | MengTo Codex: Codex workflows, prompts and agent task patterns (20 skills) |
@@ -65,10 +67,10 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 | `skills/mengto-video-editing` | MengTo video editing: pacing, transitions and post-production (12 skills) |
 | `skills/mengto-web-design` | MengTo web design: layout, styling, responsive behavior and landing pages (117 skills) |
 | `skills/mengto-workflow` | MengTo workflow: reusable agent and project workflows (5 skills) |
-| `skills/rust` | Rust and Cargo: ownership, errors, Tokio, profiling and benchmark design, compiled development patterns, named practitioners, Clippy, RustSec, beta Laravel Rust and a worked library/CLI |
-| `skills/stack-skill-updater` | Refresh one stack skill at a time: source and compatibility review, lean routing, on-demand references and reproducible examples |
+| `skills/rust` | Rust and Cargo: ownership, errors, Tokio, profiling and benchmark design, compiled development patterns, named practitioners, Clippy, RustSec, beta Laravel Rust, runnable Cargo/CSV examples and offline verification |
+| `skills/stack-skill-updater` | Refresh one stack skill at a time: source and compatibility review, lean routing, on-demand references, single-target before/after fixture and read-only package checker |
 | `skills/unslop-anything` | Find and fix AI-looking UI in mobile and web apps, with a static detector and style references |
-| `skills/vue` | Vue 3: reactivity and composables, components, routing and state with Pinia and VueUse, Vitest and Test Utils, worked example and primary practitioner guidance (optional archive notes) |
+| `skills/vue` | Vue 3: reactivity and composables, components, routing and state with Pinia and VueUse, Vitest and Test Utils, runnable task-board and offline-capture examples, offline doc checks and primary practitioner guidance (optional archive notes) |
 
 Install a skill with APM:
 

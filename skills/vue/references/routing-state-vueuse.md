@@ -15,6 +15,18 @@ Use this guide when adding routes, shared client state, persistence or browser A
 
 Do not keep the same value in two owners. Derive views with `computed` and synchronise to URL/persistence through explicit actions.
 
+## Consume a PHP or Rust API offline
+
+Give the API client ownership of transport, validation, cancellation and persistent snapshots. Inject the client per application or SSR request. Expose a small view model: visible rows, last sync, stale status and pending changes. Do not copy every response into component refs, Pinia and a second module cache.
+
+If a composable reuses instances by ID, scope the key by account and tenant. Establish who releases the entry, subscriptions and injection keys. Reusing an instance saves work; a permanent `Map` still grows with every distinct ID. Cap entries, release unused ones, and invalidate pending writes and requests on logout or scope change. Test switching users while an old request resolves.
+
+Use `useStorage` for non-sensitive preferences, not private records or session credentials. For offline relaunch, cache the app shell separately from approved, expiring [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) snapshots. A [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers) requires prior installation; a completely disconnected first launch needs bundled assets. Browser storage is inspectable. Do not persist sensitive records without an approved encryption and unlock design.
+
+Show an expired or unavailable state when no usable snapshot exists. A cached slot is not a confirmed booking. On reconnect let the client revalidate once, not once per mounted component. Verify a disconnected restart or a storage failure if that behavior changed.
+
+The focused [offline capture composable](../examples/src/composables/useOfflineCapture.ts) and its [tests](../examples/tests/offlineCapture.spec.ts) show the durable-before-success write, pending versus accepted boundary and tenant/user-scoped invalidation on scope change. They store only synthetic IDs and statuses in an injected store, not personal data or a production UI; see the [worked example note](../examples/README.md#focused-offline-capture-example).
+
 ## Vue Router
 
 **A parameter disappears on refresh.** [Dynamic route matching](https://router.vuejs.org/guide/essentials/dynamic-matching.html) defines params in the route path, and [named routes](https://router.vuejs.org/guide/essentials/named-routes.html) make navigation explicit. Declare `/users/:id`, then use `{ name: 'user', params: { id } }` as shown in [programmatic navigation](https://router.vuejs.org/guide/essentials/navigation.html). `path` plus `params` ignores the params; arbitrary payloads do not become durable route state. Test `router.resolve(...)` and open its URL in a fresh session. Load the authorized record by ID rather than passing an object or secret in a query.

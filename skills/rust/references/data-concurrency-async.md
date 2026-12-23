@@ -42,6 +42,7 @@ Choose the least powerful tool that satisfies ownership and sharing:
 
 - Use `std::thread::scope` when threads need to borrow local data and the scope waits for them. For `'static` tasks use `thread::spawn`.
 - Prefer bounded channels (`mpsc::sync_channel(capacity)`) for backpressure. Unbounded queues can hide producer/consumer imbalance.
+- For large imports, bound **bytes per record before buffering**, not just queue length. `BufReader` alone allows an unterminated line to grow without limit. Read through `(&mut reader).take(limit + 1)` with a fixed byte budget including the delimiter; reject excess bytes before parsing. Bound total input, workers, distinct keys and retained errors separately. Test an oversized line without a newline and compare duplicate-key totals with a sequential run.
 - Share immutable data with `Arc<T>`; avoid wrapping mutable data in locks until measurement proves contention.
 - Join handles and propagate panics/errors; do not detach work whose failure must be observed.
 
