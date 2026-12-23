@@ -1,0 +1,75 @@
+{
+  "skill_name": "tailwindcss",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "In v4.1 apps/shop/src/app.css imports Tailwind with source(none). Only packages/ui/src/Badge.tsx uses p-7. The shop lost that style in production; admin must not scan UI. What should change?",
+      "expected_output": "Register the relative UI source only in shop, retain existing app sources, verify both production outputs.",
+      "files": [],
+      "expectations": [
+        "Adds a shop-scoped `@source` for `packages/ui/src` while keeping `source(none)` and leaving admin's source list unchanged.",
+        "Uses a path relative to `apps/shop/src/app.css` that resolves to `packages/ui/src` (`../../../packages/ui/src`).",
+        "Calls for rebuilding and checking both production outputs: shop emits the `p-7` rule and admin does not scan or gain UI candidates."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "On Tailwind v4 my global app.css defines @utility chip. Button.module.css beside it fails on @apply chip even though class=chip works. Stack Overflow /a/79648397 also returns 403; where is that answer and is it relevant?",
+      "expected_output": "Reference the owning entry without duplicating output. Resolve the archived question and distinguish unrelated font guidance.",
+      "files": [],
+      "expectations": [
+        "Recommends `@reference` in `Button.module.css` pointing to the owning global entry (e.g. `../app.css`) so `@apply chip` resolves.",
+        "Explains that `@reference` supplies compile-time context without duplicating emitted CSS and keeps `app.css` loaded once.",
+        "Maps Stack Overflow answer 79648397 to question 79648382 and provides the GitHub archive location for the question/answer when Stack Overflow is unavailable or returns 403.",
+        "States that the mapped archived answer is not relevant because it concerns conditional font imports, not `@apply` or `chip`."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Build a v4 theme switch for server-rendered HTML with system, dark and light root classes. No OS listener. Our native controls must follow the selection too.",
+      "expected_output": "Use a selector plus a media branch scoped to system and coordinate color-scheme. Check all six combinations.",
+      "files": [],
+      "expectations": [
+        "Defines the `dark:` custom variant with an explicit `.dark` selector and a `prefers-color-scheme: dark` branch scoped to `.system` roots/descendants.",
+        "Sets `color-scheme` on the root so `.system` follows the OS while `.light` and `.dark` pin native controls.",
+        "Uses no JavaScript OS preference listener; the selection is rendered as a root class on `<html>`.",
+        "Directs verification of all three classes against both OS preferences (the six combinations)."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "On Tailwind v4, apps/shop and apps/admin share packages/ui and packages/design/tokens.css. Only shop needs our JS plugin @acme/tailwind-plugin with density: compact; admin must not register it or scan the UI package. The plugin creates density-* utilities with matchUtilities and may need different options per app later. Where do the plugin, tokens and options belong, and what will you verify?",
+      "expected_output": "Keep shared plugin and token definitions in packages and registration/options in shop's CSS entry; leave admin unchanged. Verify compiled output per app and option behavior.",
+      "files": [],
+      "expectations": [
+        "Keeps the plugin module in a shared package exporting `tailwindcss/plugin`; keeps token definitions in shared CSS and leaves Tailwind compilation to each app.",
+        "Registers the plugin with a literal option block (`@plugin \"@acme/tailwind-plugin\" { density: compact; }`) in `apps/shop/src/app.css` only, keeping app-specific options in that entry.",
+        "Registers or scans `packages/ui/src` in shop only; admin's CSS entry does not gain the plugin or shared UI scan.",
+        "Verifies emitted plugin and token output in shop, absence in admin, option-dependent output and a responsive or arbitrary case; checks the packed or workspace plugin entry rather than private imports."
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "We inherited a Tailwind v4 monorepo with apps/shop, apps/admin and packages/tw-plugin. Before editing, inventory which projects are final apps, which CSS entries each loads, where plugin definitions and @plugin options live, which custom utilities exist, and what loads what.",
+      "expected_output": "Use the bundled read-only project mapper, distinguish final apps from shared packages, trace entry closures, plugin references, utilities and relationships, and treat results as static leads.",
+      "files": [],
+      "expectations": [
+        "Runs `node scripts/tailwind-map.mjs <project-root> --json` (or the Markdown form) from the skill directory instead of guessing project structure.",
+        "Identifies final apps as projects owning a Tailwind entry with an adapter or CLI signal, and separates shared plugin/utility packages.",
+        "Reads `projects`, `finalApps`, `plugins`, `pluginReferences`, `utilities` and relationship edges to locate definitions and trace which CSS entry loads which plugin/config/shared CSS.",
+        "Treats mapper findings as read-only static leads and verifies real emitted CSS or browser behavior separately."
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "We are migrating a Tailwind v3 config with theme.colors, theme.backgroundColor, theme.textColor, theme.inset and theme.spacing. How do these translate into v4 @theme namespaces, and where is the archived mapping?",
+      "expected_output": "Translate v3 JS theme keys into @theme namespaces, distinguish shared color/spacing namespaces from per-utility aliases, correct the archived inset mistake, and verify with the installed compiler.",
+      "files": [],
+      "expectations": [
+        "Maps shared `theme.colors` to `--color-*`, scoped `backgroundColor`/`textColor` to `--background-color-*`/`--text-color-*`, and spacing to `--spacing-*` inside `@theme`.",
+        "Explains that per-utility color and spacing namespaces exist but shared namespaces are preferred unless one utility needs an isolated scale.",
+        "Correctly maps `inset` to `--inset-*` (falling back to `--spacing-*`), not `--inset-shadow-*`, and consults the archived discussion/lookup with a compiler check."
+      ]
+    }
+  ]
+}
