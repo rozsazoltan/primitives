@@ -1,6 +1,6 @@
 # v3 theme keys to v4 namespaces
 
-Use this lookup when migrating a v3 `theme` / `theme.extend` block to v4 `@theme`, or when a v4 variable does not generate the class you expect. The archived table is [TailwindLabs Discussion 19020](https://github.com/tailwindlabs/tailwindcss/discussions/19020) ([answer](https://github.com/tailwindlabs/tailwindcss/discussions/19020#discussioncomment-14528253)), based on [Philipp Spiess's namespace table](https://gist.github.com/philipp-spiess/83101e0d0fce4d70fa080dbf31560894) and reconciled here with the v4.1 compiler source and current [theme documentation](https://tailwindcss.com/docs/theme) on 2026-12-23. The raw snapshot is archived in this repository under `discussions/tailwindlabs/tailwindcss/19020/`.
+Use this lookup when migrating a v3 `theme` / `theme.extend` block to v4 `@theme`, or when a v4 variable does not generate the class you expect. The archived table is [TailwindLabs Discussion 19020](https://github.com/tailwindlabs/tailwindcss/discussions/19020) ([answer](https://github.com/tailwindlabs/tailwindcss/discussions/19020#discussioncomment-14528253)), based on [Philipp Spiess's namespace table](https://gist.github.com/philipp-spiess/83101e0d0fce4d70fa080dbf31560894) and reconciled here with the v4.1 compiler source and current [theme documentation](https://tailwindcss.com/docs/theme) on 2026-12-23. The raw snapshot is archived in this repository under `sources/discussions/tailwindlabs/tailwindcss/19020/`.
 
 ## How namespaces map
 

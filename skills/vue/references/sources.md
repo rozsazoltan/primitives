@@ -77,4 +77,4 @@ npm metadata on 2026-12-22: Vue 3.5.48; Vue Router 5.7.6; Pinia 4.1.1 (peer `@vu
 
 ## Archive note
 
-The repository's Stack Overflow archive under `stackoverflow/rozsazoltan/` is user-contributed material. See [cases.md](cases.md) for the Vue-tagged selection and archive lookup instructions.
+The repository's Stack Overflow archive under `sources/stackoverflow/rozsazoltan/` is user-contributed material. See [cases.md](cases.md) for the Vue-tagged selection and archive lookup instructions.
