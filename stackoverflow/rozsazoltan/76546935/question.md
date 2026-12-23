@@ -1,0 +1,14 @@
+# Stack Overflow Question 76546935
+
+- Question ID: 76546935
+- Title: Select a cell in a heatmap
+- URL: https://stackoverflow.com/questions/76546935/select-a-cell-in-a-heatmap
+- Question author: F_V
+- Answer author: rozsazoltan
+- Answer count: 1
+- Saved at (UTC): 2026-12-22T17:00:45.419Z
+- Source: https://stackoverflow.com/users/rozsazoltan?tab=answers&sort=votes
+
+## Question Markdown
+
+I was looking at ECharts specifically cartesian heatmap. I want to select a particular cell in a heatmap and display its information. There is this property called `selectedMode` where we can set it to single for single selection, 'multiple' for multiple selection (Link to the [Doc](https://echarts.apache.org/en/option.html#series-heatmap.selectedMode)). I set it to single, but on click of a cell it selects the entire column. Can anyone help to figure out he issue here. Link to the [example](https://echarts.apache.org/examples/en/editor.html?code=PYBwLglsB2AEC8sDeAoWszGAG0iAXMmurCMAM4SQyEBEmItxAvgDTECG0EAth9dEIAzDtnIBTdugDmAJwgATQqhKwAFuIjS1YOgFYADAFJaUkgzoBGY03RtiADwCCDiOWXF0YAJ4hxdAGN-cWlgWW9TT1gFfg5CAG1aSwAmDlNYJLTWDNT02gBmLIyAFiLaPTKANjKAdjKADjKATjLrVstW5MZspO6cvoKB4oG9AcqBmoH6gaaB6znLRgBdM3RyEGwqJ1lxOKJVNbVgAHdCMFkAV3Eo5hYzbxc3D1UfP0Dg0PDI1RiwPcSAMr8C6yGIRHoAMXkYLyABU1CDyDCegB1cQKaDiJEccEZWFXbG42gAWRgyIyAIu0BhKyi602YG2u2eB3IR1OGEu11UtzsZgAbm4LqJiRwCPsSDwIIJYAZVrA-A5CNZ5UFsAELtgOAAjbD-TlXeVhCDiaC6DJHeQALxgf2w3xIeqE5toAVNYHEsgd6G1wDAmB4Vj0JjuxAk8ixCRUJGgHB4-toAAUqQE1LAAMIcUHejC-BMafh8bp08R6gIehSkhT6gDklGg0j1Nflv3-UXQ8TlsuyelpB1g8Us2S7lj7B3iyWHPQAtLQx6p4vkpxlZ_OSPFisvaKv5R29Fud-2B5UD3PdwOaqe1x36lfz_Emnej4Ou13t2fn5Yh93YMlrwOUmXYp_0HJcf1He9LE3cCQMsfcf3yWCTx_YDIMvH9Klg28UNgx8cPvZJX2yRCCO_LsSOfZJJx_P8CLArte3vEdshqWDsm_d8QOojjD37Rd2JnD8-OgnihPHeDRJA5DJPvdCZOfbD5L4vClPHFVYG_RjP2_b9aM_bjsj0vjLDA79MMgkTsiaWCJPYiDP2k7JzM_OSWKwgTYHqXCPJSLjmNgLS-OSHSey4gzYFYuiPKM8cu24tjf3YrjDMEkCwOozj72gjLePElKVzEhdkJywr13QkqQOwir7zw6rPzi4jYN0wzYOo-LIPSqzYOy7IvMg-DuIMJD8uc4zytCyCqomz9aumoKGoirjmtgVDKLalqosSlaQPItzIOIxqCIOgq0uOzLn2gsDzr4-CrtyoqzvusrHtKm9jvs5SXtg3aAqa47VuM6iwMiz8wNMgG1Mu9iKOM272JihdLGQsDrLQ47ArU7CwIxxG8NMoaCJ-0bx2C_6wrJzbTJ27IRISy7kpW1L7zA6DrvHaDWaevcaaS-9kM516Lx5k772wgWQLw7LvuFiHEe_DnWuFhH1xMmXurV_rhag4bGY05WO0sdDacm4W-pm4WcfXQjhZhkn5b2taba4lmmefBiNs_Htecor2RefbHDou322YXeD4JD9dkPDrmhYC12-OwgaJeDmOX192WVc073Ad9y2DYDjSCc_aCw5s32QeMqO7Ng9D4OJxHE_jtS8NLwnfdthdSbj7aCOopPNujwXOyc7O1JHv2gvHiOOzA5Dp4HaC59Tuum4e2Al6H9CN8qqfU7w7fIK7aS_vX1eVeo4rYNn0fEcXwPYfHjODeQg-XN3ofLGw1_jP3s-O2t0-Gklrj31gOKiIDnbj0wlEJYLBYHMCAA&_source=echarts-doc-preview)
