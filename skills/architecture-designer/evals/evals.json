@@ -1,0 +1,38 @@
+{
+  "skill_name": "architecture-designer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Two offline Tauri devices report the same birth, 10 and 10; a third says 11. One upload times out. How should automatic and reviewed sync work?",
+      "expected_output": "Separate retry identity from event matching, preserve provenance and arbitrate disagreements.",
+      "files": [],
+      "expectations": [
+        "Retry with a stable operation ID.",
+        "Keep both matching sources without summing them.",
+        "Distinguish automatic acceptance from pending review and route disagreements to review."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "We know PHP and want to try Laravel Rust for a hot booking endpoint. What moves first and when do we revert?",
+      "expected_output": "Plan a measurable reversible slice with shared failure and ownership guarantees.",
+      "files": [],
+      "expectations": [
+        "Choose a reversible first slice with one booking writer.",
+        "Compare equivalent workloads and contract behavior.",
+        "Name a concrete rollback condition."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "How do I validate that the offline-sync fixtures still distinguish retries, agreement and review disagreements?",
+      "expected_output": "Run the deterministic validator and state what it does not cover.",
+      "files": [],
+      "expectations": [
+        "Run node scripts/validate-offline-sync.mjs with the default fixture or a fixture path; it derives complete outcomes and compares expected state.",
+        "A mismatch exits 1, as a mutation probe should demonstrate.",
+        "It checks fixture rules only; it does not prove HTTP, authentication transport, database or Tauri behavior, or OpenAPI validity."
+      ]
+    }
+  ]
+}

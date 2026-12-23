@@ -1,0 +1,4 @@
+name: project-recon
+version: 1.0.0
+description: Map repositories and monorepos statically with read-only workspace, package-manager, language, framework, test-runner and skill-routing hints, bounded scans and safe output.
+author: rozsazoltan

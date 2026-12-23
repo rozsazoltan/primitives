@@ -1,0 +1,4 @@
+name: laravel
+version: 1.0.0
+description: Build, review, test and upgrade Laravel PHP applications with SQL-first queries, migrations, batch processing, HTTP validation, security, queues, Pest and a worked booking API, grounded in official docs and named practitioners.
+author: rozsazoltan

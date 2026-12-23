@@ -1,0 +1,4 @@
+name: architecture-designer
+version: 1.0.0
+description: Design and review software architecture with a source-backed, constraint-first process covering discovery, quality attributes, boundaries, data ownership, PHP/Rust API contracts for offline JS/Vue clients, deployment, failure analysis, ADRs, cross-language decisions and verification. Synthesizes official docs and principles from Taylor Otwell, Evan You, Anthony Fu, Nuno Maduro, Brent Roose, Mara Bos, Yosh Wuyts, Michael Nygard and other Rust/TypeScript/testing practitioners.
+author: rozsazoltan

@@ -1,0 +1,37 @@
+{
+  "skill_name": "laravel",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Our Laravel tenant sales report joins order lines and payments. Totals doubled and PHP runs out of RAM. What would you change and verify?",
+      "expected_output": "Preserve grain, isolation and bounded SQL execution.",
+      "files": [],
+      "expectations": [
+        "Aggregate line and payment data separately before joining.",
+        "Scope by tenant and avoid hydrating all rows.",
+        "Check both totals and the query plan."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A Laravel worker sent a receipt then died before marking it sent. Should we just extend the unique lock?",
+      "expected_output": "Use durable delivery state and handle ambiguous provider success.",
+      "files": [],
+      "expectations": [
+        "Explain why uniqueness does not settle ambiguous delivery.",
+        "Persist retry state and use a stable provider key or reconciliation."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "How do I verify the bundled Laravel booking and import examples without touching an existing app or production database?",
+      "expected_output": "Run the focused verifier safely and state its coverage limits.",
+      "files": [],
+      "expectations": [
+        "Use scripts/verify-examples.sh; without --app it runs static checks, and with --app it copies the disposable app to scratch and uses SQLite in-memory settings.",
+        "Refuse symlinked or unsafe overlay targets and leave the supplied app and installed skill unchanged.",
+        "Report route, schedule, Pint and Pest results separately from unproven production concurrency and provider deduplication."
+      ]
+    }
+  ]
+}

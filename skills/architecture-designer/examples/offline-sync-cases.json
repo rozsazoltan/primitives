@@ -1,0 +1,965 @@
+{
+  "schemaVersion": 1,
+  "source": "../references/offline-api.md",
+  "description": "Input and expected outcomes for offline farrowing capture. The validator derives outcomes from inputs and compares the complete result and retained provenance.",
+  "cases": [
+    {
+      "id": "retry-same-operation-same-payload",
+      "mode": "automatic",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a", "operator-b", "reviewer-1"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:12:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-A",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "new_report",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "operationId": "op-A",
+            "httpStatus": 200,
+            "outcome": "replayed",
+            "disposition": "retry",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": false,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ],
+        "events": [
+          {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "changed-payload-same-operation-id",
+      "mode": "automatic",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a", "operator-b", "reviewer-1"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 11,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:12:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-A",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "new_report",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "operationId": "op-A",
+            "httpStatus": 409,
+            "outcome": "rejected",
+            "disposition": "changed_payload",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": false,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ],
+        "events": [
+          {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-event-10-plus-10-confirmation",
+      "mode": "automatic",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a", "operator-b", "reviewer-1"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "submit",
+          "operationId": "op-B",
+          "actor": { "principalId": "operator-b", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-b",
+            "source": "device-b",
+            "observationTime": "2026-12-23T07:15:00Z"
+          },
+          "syncTime": "2026-12-23T07:20:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-A",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "new_report",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "operationId": "op-B",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "confirmation",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 2,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                },
+                {
+                  "operationId": "op-B",
+                  "principalId": "operator-b",
+                  "tenantId": "farm-a",
+                  "author": "operator-b",
+                  "source": "device-b",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:15:00Z",
+                  "syncTime": "2026-12-23T07:20:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ],
+        "events": [
+          {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 2,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                },
+                {
+                  "operationId": "op-B",
+                  "principalId": "operator-b",
+                  "tenantId": "farm-a",
+                  "author": "operator-b",
+                  "source": "device-b",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:15:00Z",
+                  "syncTime": "2026-12-23T07:20:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-event-10-vs-11-discrepancy",
+      "mode": "automatic",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a", "operator-b", "reviewer-1"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "submit",
+          "operationId": "op-C",
+          "actor": { "principalId": "operator-b", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 11,
+            "author": "operator-b",
+            "source": "device-b",
+            "observationTime": "2026-12-23T07:15:00Z"
+          },
+          "syncTime": "2026-12-23T07:20:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-A",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "new_report",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "operationId": "op-C",
+            "httpStatus": 200,
+            "outcome": "disputed",
+            "disposition": "discrepancy",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "disputed",
+            "reviewRevision": 2,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                },
+                {
+                  "operationId": "op-C",
+                  "principalId": "operator-b",
+                  "tenantId": "farm-a",
+                  "author": "operator-b",
+                  "source": "device-b",
+                  "count": 11,
+                  "observationTime": "2026-12-23T07:15:00Z",
+                  "syncTime": "2026-12-23T07:20:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ],
+        "events": [
+          {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "disputed",
+            "reviewRevision": 2,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                },
+                {
+                  "operationId": "op-C",
+                  "principalId": "operator-b",
+                  "tenantId": "farm-a",
+                  "author": "operator-b",
+                  "source": "device-b",
+                  "count": 11,
+                  "observationTime": "2026-12-23T07:15:00Z",
+                  "syncTime": "2026-12-23T07:20:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "review-only-pending-until-approval",
+      "mode": "review-only",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a", "reviewer-1"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "review",
+          "operationId": "op-review-1",
+          "eventId": "evt-7",
+          "actor": { "principalId": "reviewer-1", "tenantId": "farm-a" },
+          "ifMatch": "review-1",
+          "decision": "confirm",
+          "targetOperationId": "op-A",
+          "reason": "Checked the farrowing card",
+          "decidedAt": "2026-12-23T08:00:00Z"
+        },
+        {
+          "action": "review",
+          "operationId": "op-review-2",
+          "eventId": "evt-7",
+          "actor": { "principalId": "reviewer-1", "tenantId": "farm-a" },
+          "ifMatch": "review-1",
+          "decision": "confirm",
+          "targetOperationId": "op-A",
+          "reason": "Stale duplicate approval",
+          "decidedAt": "2026-12-23T08:01:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-A",
+            "httpStatus": 202,
+            "outcome": "pending_review",
+            "disposition": "pending",
+            "eventId": "evt-7",
+            "officialTotal": null,
+            "eventState": "pending",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "operationId": "op-review-1",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "approved",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 2,
+            "reportStored": false,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": [
+                {
+                  "actor": "reviewer-1",
+                  "tenantId": "farm-a",
+                  "decision": "confirm",
+                  "targetOperationId": "op-A",
+                  "reason": "Checked the farrowing card",
+                  "decidedAt": "2026-12-23T08:00:00Z"
+                }
+              ]
+            }
+          },
+          {
+            "operationId": "op-review-2",
+            "httpStatus": 412,
+            "outcome": "rejected",
+            "disposition": "stale_review",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 2,
+            "reportStored": false,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": [
+                {
+                  "actor": "reviewer-1",
+                  "tenantId": "farm-a",
+                  "decision": "confirm",
+                  "targetOperationId": "op-A",
+                  "reason": "Checked the farrowing card",
+                  "decidedAt": "2026-12-23T08:00:00Z"
+                }
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 2,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": [
+                {
+                  "actor": "reviewer-1",
+                  "tenantId": "farm-a",
+                  "decision": "confirm",
+                  "targetOperationId": "op-A",
+                  "reason": "Checked the farrowing card",
+                  "decidedAt": "2026-12-23T08:00:00Z"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "unauthorized-and-cross-tenant-rejected",
+      "mode": "automatic",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-x",
+          "actor": { "principalId": "operator-x", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-x",
+            "source": "device-x",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "submit",
+          "operationId": "op-y",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-b" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:11:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-x",
+            "httpStatus": 403,
+            "outcome": "rejected",
+            "disposition": "unauthorized",
+            "eventId": null,
+            "officialTotal": null,
+            "eventState": null,
+            "reviewRevision": null,
+            "reportStored": false,
+            "provenance": null
+          },
+          {
+            "operationId": "op-y",
+            "httpStatus": 403,
+            "outcome": "rejected",
+            "disposition": "unauthorized",
+            "eventId": null,
+            "officialTotal": null,
+            "eventState": null,
+            "reviewRevision": null,
+            "reportStored": false,
+            "provenance": null
+          }
+        ],
+        "events": []
+      }
+    },
+    {
+      "id": "same-animal-different-event-not-merged",
+      "mode": "automatic",
+      "authorization": {
+        "allowedTenants": ["farm-a"],
+        "allowedPrincipals": ["operator-a", "operator-b", "reviewer-1"],
+        "reviewers": ["reviewer-1"]
+      },
+      "operations": [
+        {
+          "action": "submit",
+          "operationId": "op-A",
+          "actor": { "principalId": "operator-a", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-a",
+            "source": "device-a",
+            "observationTime": "2026-12-23T07:05:00Z"
+          },
+          "syncTime": "2026-12-23T07:10:00Z"
+        },
+        {
+          "action": "submit",
+          "operationId": "op-B",
+          "actor": { "principalId": "operator-b", "tenantId": "farm-a" },
+          "baseVersion": 1,
+          "report": {
+            "eventId": "evt-8",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "count": 10,
+            "author": "operator-b",
+            "source": "device-b",
+            "observationTime": "2026-12-23T07:15:00Z"
+          },
+          "syncTime": "2026-12-23T07:20:00Z"
+        }
+      ],
+      "expected": {
+        "outcomes": [
+          {
+            "operationId": "op-A",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "new_report",
+            "eventId": "evt-7",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "operationId": "op-B",
+            "httpStatus": 200,
+            "outcome": "accepted",
+            "disposition": "new_report",
+            "eventId": "evt-8",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "reportStored": true,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-B",
+                  "principalId": "operator-b",
+                  "tenantId": "farm-a",
+                  "author": "operator-b",
+                  "source": "device-b",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:15:00Z",
+                  "syncTime": "2026-12-23T07:20:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ],
+        "events": [
+          {
+            "eventId": "evt-7",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-A",
+                  "principalId": "operator-a",
+                  "tenantId": "farm-a",
+                  "author": "operator-a",
+                  "source": "device-a",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:05:00Z",
+                  "syncTime": "2026-12-23T07:10:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          },
+          {
+            "eventId": "evt-8",
+            "animalId": "sow-X",
+            "cycle": "2026-12",
+            "observationWindow": "2026-12-23T06:00/08:00",
+            "officialTotal": 10,
+            "eventState": "accepted",
+            "reviewRevision": 1,
+            "provenance": {
+              "reports": [
+                {
+                  "operationId": "op-B",
+                  "principalId": "operator-b",
+                  "tenantId": "farm-a",
+                  "author": "operator-b",
+                  "source": "device-b",
+                  "count": 10,
+                  "observationTime": "2026-12-23T07:15:00Z",
+                  "syncTime": "2026-12-23T07:20:00Z"
+                }
+              ],
+              "decisions": []
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

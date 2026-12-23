@@ -1,0 +1,8 @@
+[package]
+name = "inventory"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# std-only example. Add a crate only for a concrete need and verify its current MSRV.
+# Optional Tokio wrapper: ../bounded-async (keeps this crate dependency-free).

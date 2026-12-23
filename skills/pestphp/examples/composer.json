@@ -1,0 +1,8 @@
+{
+    "name": "rozsazoltan/pestphp-example",
+    "description": "Minimal standalone Pest 5.5.0 example for the pestphp skill.",
+    "type": "project",
+    "require-dev": {
+        "pestphp/pest": "5.5.0"
+    }
+}

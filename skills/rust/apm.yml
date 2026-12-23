@@ -1,0 +1,4 @@
+name: rust
+version: 1.0.0
+description: Build, review, test and upgrade Rust and Cargo projects, including ownership and errors, compiled development patterns, async/Tokio, CSV transformation, MariaDB synchronization and optimization, Cargo tooling, testing and Laravel Rust. Includes a complete worked example and verified practitioner sources.
+author: rozsazoltan
