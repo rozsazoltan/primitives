@@ -2,6 +2,8 @@
 
 Read the installed dependency tree from the app directory. For npm use `npm ls tailwindcss @tailwindcss/vite @tailwindcss/postcss @tailwindcss/cli vite postcss` or the workspace manager's `why` command. Compare actual versions with the lockfile. A package declared at the repository root may not resolve from the app.
 
+Compare the same selector in the build output and the route’s network response. If only the output contains it, trace the asset URL, manifest and cache before changing the compiler.
+
 ## Pick one v4 compiler path per entry
 
 All paths below start with a plain CSS input containing `@import "tailwindcss";`. Keep other framework plugins and unrelated CSS processing intact. The browser needs the **output**, not an unprocessed npm import.
@@ -55,7 +57,11 @@ With v4.2+ and a configurable loader chain, `@tailwindcss/webpack` is a loader. 
 
 ### Disposable HTML reproduction
 
-The v4 Play CDN uses `<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>` and `<style type="text/tailwindcss">` for Tailwind-aware CSS. Use it for experiments, not production, offline pages, or proving a build scanner finds a generated string. Runtime DOM observation and a production text scan are different tests.
+The v4 Play CDN uses `<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>` and `<style type="text/tailwindcss">` for Tailwind-aware CSS. Use it for experiments, not production, offline pages, or proving a build scanner finds a generated string. Runtime DOM observation and a production text scan are different tests. `@apply` works in a Play CDN page only inside `<style type="text/tailwindcss">`; a plain `<style>` block is not compiled by the runtime. See [Play CDN scope](https://stackoverflow.com/a/79613520).
+
+### Host CSS optimizers
+
+In v4.2+ webpack/custom pipelines can encounter a second CSS transformer. Rolldown/Vite may run Lightning CSS with its own default targets and convert `oklch()` colors to LAB; configure the host optimizer targets to match the browser baseline (`css.lightningcss.targets` or the framework equivalent) or disable duplicate minification where appropriate. Tailwind passes its own targets to the Lightning CSS it runs internally, but it does not control a separate optimizer in the host chain. Check `npm why lightningcss` and the framework's optimizer version when a valid utility or selector fails only after the production build. Old Lightning CSS versions do not understand newer selectors such as `::picker()`; current releases (1.30+) support them. See [OKLCH conversion in host optimizer](https://stackoverflow.com/a/79829664), [old Lightning CSS and `::picker()`](https://stackoverflow.com/a/79774902).
 
 ## Triage by first error
 
@@ -67,7 +73,8 @@ The v4 Play CDN uses `<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/bro
 | Vite peer range excludes the installed major | Read the adapter's actual peer range and any package alias. Vite+ may expose a different package version. | Pick a compatible adapter release or the PostCSS route. Do not ignore peers globally. |
 | Watch restarts after API requests | Which generated log, cache or template changed? | Exclude generated paths or use explicit [sources](sources.md). |
 | Output works locally, production is plain HTML | Inspect the build working directory, dev dependencies in the build stage, artifact URL, MIME type and CSS response body. | Build before pruning dependencies. Ship and link the emitted asset, including its hashed name or base path. |
+| Colors or selectors break only in the framework production build | Which CSS optimizer runs after Tailwind, and what are its browser targets/version? | Align host Lightning CSS targets or upgrade the optimizer; check `npm why lightningcss`. |
 
 If a page includes compiled CSS but not your classes, continue with [source detection](sources.md). If a framework owns the build, see [integration recipes](frameworks.md).
 
-Evidence: [init](https://stackoverflow.com/a/79380522), [PostCSS](https://stackoverflow.com/a/79415114), [Vite peer versions](https://stackoverflow.com/a/79879526), [native modules](https://stackoverflow.com/a/79882599), [webpack](https://stackoverflow.com/a/79882632), [output vs input](https://stackoverflow.com/a/79883322). Docs: [Vite](https://tailwindcss.com/docs/installation/using-vite), [PostCSS](https://tailwindcss.com/docs/installation/using-postcss), [CLI](https://tailwindcss.com/docs/installation/tailwind-cli), [Play CDN](https://tailwindcss.com/docs/installation/play-cdn).
+Evidence: [init](https://stackoverflow.com/a/79380522), [PostCSS](https://stackoverflow.com/a/79415114), [Vite peer versions](https://stackoverflow.com/a/79879526), [native modules](https://stackoverflow.com/a/79882599), [webpack](https://stackoverflow.com/a/79882632), [output vs input](https://stackoverflow.com/a/79883322), [host Lightning CSS targets](https://stackoverflow.com/a/79829664), [Lightning CSS and `::picker()`](https://stackoverflow.com/a/79774902), [Play CDN @apply](https://stackoverflow.com/a/79613520). Docs: [Vite](https://tailwindcss.com/docs/installation/using-vite), [PostCSS](https://tailwindcss.com/docs/installation/using-postcss), [CLI](https://tailwindcss.com/docs/installation/tailwind-cli), [Play CDN](https://tailwindcss.com/docs/installation/play-cdn).

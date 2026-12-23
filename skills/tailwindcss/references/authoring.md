@@ -29,6 +29,8 @@ Requirement: show used capacity, change color as it fills and animate changes on
 }
 ```
 
+### Map finite states to classes and continuous values to CSS
+
 ```jsx
 export function Capacity({ percent }) {
   if (!Number.isFinite(percent)) return <span>Capacity unavailable</span>;

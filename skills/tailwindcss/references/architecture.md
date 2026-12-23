@@ -67,6 +67,8 @@ repo/
       src/Price.tsx
 ```
 
+### Register package sources and import shared definitions
+
 Use explicit roots when builds may run from either `repo/` or an app directory. Paths below are relative to the file containing the directive, not the command's working directory. Examples use v4.1+.
 
 ```css
@@ -113,7 +115,36 @@ Use explicit roots when builds may run from either `repo/` or an app directory. 
 2. In the consumer, replace the relative UI import with `@import "@acme/ui/styles.css";`. A bare package specifier belongs in an import; `@source` needs a filesystem path. A compiled stylesheet no longer carries build-time instructions.
 3. Scanning every component generates utilities for every component, even unused exports. For large kits, provide per-component CSS registration files or group by feature. JS tree shaking does not filter text scanned by Tailwind.
 4. **Consumers without Tailwind:** a separate, prebuilt CSS export can be appropriate. Document its reset, prefix, required variables and import order. Do not also compile the same utilities from source. For an embedded widget, consider [isolation](cascade.md).
-5. Treat Storybook as another consuming app. Build the preview iframe's CSS and include stories as sources. Declare dependencies in each consuming manifest even when the package manager hoists them. Include shared CSS and UI sources in workspace cache inputs.
+5. **Do not compile Tailwind inside the UI package.** The UI package only exports source files and CSS registration metadata (for example a `styles/index.css` containing `@source "./src";`). Remove `tailwindcss` and `@tailwindcss/vite` from that package when they were only there to build a private stylesheet. The consuming app imports `tailwindcss` first, then the package's CSS entry, and generates the single final stylesheet. See [package without its own Tailwind build](https://stackoverflow.com/a/79820755).
+6. **Expose per-component CSS entries for large kits.** Split registration files by component or feature, ship each file in `exports` and `files`, and let consumers import only the entries they render. Scanning every component generates utilities for every component, even unused exports; JS tree shaking does not filter text scanned by Tailwind. A single `styles.css` is fine for a small kit; add `styles/button.css`, etc. when CSS weight matters. Check the packed tarball rather than a workspace symlink.
+7. **Treat Storybook as its own consumer.** Give Storybook a `.storybook/preview.*` entry that imports Tailwind and registers the stories plus shared components, and run Storybook through its framework's Vite/webpack builder with that entry. In a monorepo, Storybook often needs its own Tailwind dependency even if a UI package has none. Use `@theme static` for JS-only tokens, and include the Storybook app in Turborepo/Nx build inputs so its preview CSS is rebuilt. See [Storybook preview entry](https://stackoverflow.com/a/79878307), [Storybook in monorepo](https://stackoverflow.com/a/79736453), [explicit sources](https://stackoverflow.com/a/79488554).
+
+```css
+/* packages/ui/styles/index.css */
+@source "./src";
+```
+
+```json
+{
+  "exports": {
+    "./styles": "./styles/index.css"
+  },
+  "files": ["styles", "src"]
+}
+```
+
+```css
+/* apps/shop/src/app.css */
+@import "tailwindcss";
+@import "@acme/ui/styles";
+@source "./";
+```
+
+If a package is published with `dist/` rather than `src/`, point its registration file at `./dist`. Do not expose a compiled CSS export and source registration at the same time: consumers should choose one mode. Keep shared CSS and UI sources in workspace cache inputs so a token or component change invalidates the app build.
+
+### Shared JS plugins and options
+
+Keep plugin code in the shared package and the Tailwind build in each app. An app that needs the plugin installs it and registers `@plugin "@acme/tailwind-plugin";` with its own literal options in its CSS entry; an app that does not use it does not register it. Shared tokens stay in CSS imports. Do not put a plugin registration in a CSS file every app imports unless every app should run it with identical options. See [plugin and monorepo ownership](plugins.md#monorepo-ownership).
 
 ## What stays different in v3
 
@@ -134,4 +165,4 @@ Run the v3 build from the app or pass the correct config path. For a published d
 
 **Check the boundary:** add a distinct literal to the shared component, another only to admin and another only to shop. Build both from the normal CI working directory. The shared rule must appear twice across the two outputs, each private one only in its own output. Change a shared token and check both rebuild. Repeat against a packed dependency if publishing.
 
-Evidence: [two apps](https://stackoverflow.com/a/79797567), [package-relative sources](https://stackoverflow.com/a/79772779), [duplicate builds](https://stackoverflow.com/a/79820755), [Storybook ownership](https://stackoverflow.com/a/79878307), [unused exports](https://stackoverflow.com/a/79799493). Docs: [v4 sources](https://tailwindcss.com/docs/detecting-classes-in-source-files), [v3 content](https://v3.tailwindcss.com/docs/content-configuration).
+Evidence: [two apps](https://stackoverflow.com/a/79797567), [package-relative sources](https://stackoverflow.com/a/79772779), [package without Tailwind build](https://stackoverflow.com/a/79820755), [per-component exports](https://stackoverflow.com/a/79799493), [Storybook ownership](https://stackoverflow.com/a/79878307), [Storybook monorepo](https://stackoverflow.com/a/79736453), [unused exports](https://stackoverflow.com/a/79799493). Docs: [v4 sources](https://tailwindcss.com/docs/detecting-classes-in-source-files), [v3 content](https://v3.tailwindcss.com/docs/content-configuration).

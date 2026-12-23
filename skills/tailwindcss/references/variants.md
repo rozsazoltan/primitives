@@ -14,6 +14,8 @@ Translate the requirement to a CSS relationship before choosing a variant. Check
 
 For an earlier label reacting to a later input, use `[&:has(+_input:checked)]:font-bold` or reorder the markup if that improves semantics. In arbitrary selectors `&` is the current element and `_` can represent a space. For complex reusable conditions, register a named variant instead of repeating an escaped selector.
 
+When a condition fails, inspect the emitted selector or query and toggle just that condition. If it matches but the property still loses, switch to the [cascade guide](cascade.md).
+
 ## Responsive decisions
 
 ```html
@@ -43,6 +45,17 @@ For an earlier label reacting to a later input, use `[&:has(+_input:checked)]:fo
 
 Choose consistent units for sortable breakpoints. `--breakpoint-*: initial` deletes defaults, including `md:`. Use `@panel:grid-cols-2` for the custom container threshold. CSS variables cannot be substituted into native media query conditions with `var()`; use Tailwind's generated variants or literal conditions. For printing use `print:hidden` and verify print preview, not just viewport width.
 
+### Printing is not a viewport breakpoint
+
+Printing renders the page on a paper box, so a `lg:` rule may be false even if the desktop screen was wide. Do not assume `lg:hidden` hides print-only navigation; add `print:hidden` explicitly. If the design intentionally treats print as desktop, register a custom variant that matches either width or print:
+
+```css
+@custom-variant lg (@media (width >= 64rem), print);
+@theme { --breakpoint-lg: 64rem; }
+```
+
+Use this deliberately: it also widens whatever `max-lg:` and other breakpoint-derived rules you generate. Tailwind breakpoint theme values must be static lengths, not expressions containing `@media`; custom media conditions belong in `@custom-variant`. Test in print preview and check page-break, link URLs and background printing. See [print versus `lg:`](https://stackoverflow.com/a/79773446).
+
 ## Input and state details
 
 v4 `hover:` requires a hover-capable primary input. A touch device may never activate that rule. Pair it with `focus-visible:` or `focus-within:` and a real button or disclosure for toggles. Treat `active:` as a press, not a persistent selected state. Use `pointer-coarse:` and `any-pointer-fine:` on 4.1+ when input capability matters. Do not infer touch capability from screen width.
@@ -51,4 +64,4 @@ v4 `hover:` requires a hover-capable primary input. A touch device may never act
 
 In v4.3 CSS, `@variant hover:focus { ... }` requires both states; `@variant hover, focus { ... }` requires either. On older v4, nest `@variant` for AND or repeat rules for OR. In class strings `hover:focus:` stacks conditions, not alternatives.
 
-Evidence: [peer direction](https://stackoverflow.com/a/79623278), [nth child](https://stackoverflow.com/a/79759038), [visited](https://stackoverflow.com/a/79638610), [width vs query](https://stackoverflow.com/a/79763587), [media queries](https://stackoverflow.com/a/79808150), [grouped variants](https://stackoverflow.com/a/79934691). Docs: [states](https://tailwindcss.com/docs/hover-focus-and-other-states), [responsive design](https://tailwindcss.com/docs/responsive-design).
+Evidence: [peer direction](https://stackoverflow.com/a/79623278), [nth child](https://stackoverflow.com/a/79759038), [visited](https://stackoverflow.com/a/79638610), [width vs query](https://stackoverflow.com/a/79763587), [media queries](https://stackoverflow.com/a/79808150), [print breakpoint](https://stackoverflow.com/a/79773446), [grouped variants](https://stackoverflow.com/a/79934691). Docs: [states](https://tailwindcss.com/docs/hover-focus-and-other-states), [responsive design](https://tailwindcss.com/docs/responsive-design).

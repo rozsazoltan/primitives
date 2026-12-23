@@ -18,6 +18,8 @@
 - **Rounded gradient border:** `border-image` does not follow `border-radius` as expected. Prefer an outer `rounded-2xl bg-linear-to-r from-sky-500 to-teal-500 p-px` and inner `rounded-[calc(1rem_-_1px)] bg-white` when the outer radius is 1rem. Or use a transparent border and two backgrounds clipped to padding and border boxes.
 - **Shadow or ring:** pair geometry with color, e.g. `shadow-lg shadow-sky-900/20`. A ring is a shadow, not a layout border. `drop-shadow-*` follows rendered alpha rather than a rectangular box. Check clipping before increasing the shadow. v4.1 adds text shadows and masks; neither replaces an accessible focus outline.
 
+Compare the element with and without the effect in DevTools. If its box is already wrong with the effect disabled, inspect [layout](layout.md) before changing paint utilities.
+
 ## Decide what changes over time
 
 For a transition, define a resting style, a reachable end state, the properties and a duration. For repeated independent motion use a keyframe animation. Neither creates application state or supplies missing audio data.
@@ -40,7 +42,7 @@ In v4 `translate`, `rotate` and `scale` can be individual properties. `transitio
 }
 ```
 
-Use `motion-safe:animate-enter` and set `--enter-time` on the animated element. Keep keyframes outside `@theme` when they must survive independently of the generated animation utilities. In v3 define `theme.extend.keyframes` and `theme.extend.animation` in JS. To replay a one-shot animation, inspect whether the element remounted or its animation name changed.
+Use `motion-safe:animate-enter` and set `--enter-time` on the animated element. Keep keyframes outside `@theme` when they must survive independently of the generated animation utilities. In v3 define `theme.extend.keyframes` and `theme.extend.animation` in JS. To replay a one-shot animation, inspect whether the element remounted or its animation name changed. For custom duration/repeat functional utilities, keep time and iteration count as separate units; see [animation utilities](extensions.md).
 
 ## Native dialog entry and exit
 

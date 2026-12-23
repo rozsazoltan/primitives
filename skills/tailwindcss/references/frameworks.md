@@ -2,6 +2,8 @@
 
 Find the process that actually handles the stylesheet. A working development server, a Vite dependency or a PostCSS config on disk does not prove a specific framework loads that plugin. Choose the [build adapter](build.md) first, then verify the entry, templates and output in the host.
 
+If styling depends on the route visited first, trace which layout imports the CSS and when its chunk loads.
+
 ## Client and server frameworks
 
 | Host | v4 starting point | First check when it fails |
@@ -21,6 +23,12 @@ Find the process that actually handles the stylesheet. A working development ser
 ```
 
 The JSON above is for hosts reading `.postcssrc.json`. A Vite adapter belongs in Vite configuration, not this file. In Vue, Svelte or CSS Modules prefer global utilities in markup. A local `@apply` needs the [correct compilation context](apply.md). Scoped selectors and shadow roots are different boundaries.
+
+### Framework-owned font and UI hooks
+
+- **Next.js `next/font`:** App Router needs the loader variable class on the root layout's `<html>` (or another common ancestor) and a mapped token such as `@theme inline { --font-sans: var(--font-inter), sans-serif; }`. In the Pages Router, put the variable class **and** `font-sans` on a shared subtree such as `<main>` in `_app`, or set the concrete family in `@theme`; a variable class on a child cannot feed a parent. See [Next.js font placement](https://stackoverflow.com/a/79863807), [root layout](https://stackoverflow.com/a/79616402).
+- **Nuxt Fonts / Nuxt UI:** keep a concrete font family in `@theme` when Nuxt Fonts must detect and download it; check `@theme inline` folding and `processCSSVariables`, then inspect the emitted `@font-face` and rendered font. Component `ui` slots and typed color unions are handled in [the ecosystem guide](ecosystem.md).
+- **Laravel / Vite:** put component-library plugins in the normal app CSS entry rather than a second build. For daisyUI 5 and Prime integrations, check the layer/plugin setup and align the library's dark class or data attribute with your Tailwind variant. See [daisyUI setup](ecosystem.md) and [component layers](cascade.md).
 
 ## Server templates and generated views
 

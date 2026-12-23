@@ -14,6 +14,23 @@ If Stack Overflow is blocked (including HTTP 403), unavailable or behind a login
 
 Example: `/a/79403000` maps to [question 79380519](https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/79380519). Read the **second** section of [answer.md](https://github.com/rozsazoltan/primitives/blob/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/79380519/answer.md).
 
+## Find a topic
+
+- [Build and delivery](#build-and-delivery)
+- [Migration matrix](#migration-matrix)
+- [Source detection](#source-detection)
+- [Theme and values](#theme-and-values)
+- [Extending Tailwind](#extending-tailwind)
+- [Cascade and Preflight](#cascade-and-preflight)
+- [Variants and queries](#variants-and-queries)
+- [Theme switching](#theme-switching)
+- [Integration recipes](#integration-recipes)
+- [Component ecosystem](#component-ecosystem)
+- [Layout and content](#layout-and-content)
+- [Visual effects and motion](#visual-effects-and-motion)
+- [Editor diagnostics](#editor-diagnostics)
+- [Additional CSS citations](#additional-css-citations)
+
 ## [Build and delivery](build.md)
 
 ### CLI executable, obsolete init or missing config
@@ -739,3 +756,12 @@ Example: `/a/79403000` maps to [question 79380519](https://github.com/rozsazolta
 - v4 [79513015](https://stackoverflow.com/q/79513015) Tailwind CSS v4 - Unknown at rule @plugin, @custom-variant, @theme, @utility, @variant, @apply, @source, @reference in global.css (Moazzam Sonu) — [79513027](https://stackoverflow.com/a/79513027)
 - – [79693547](https://stackoverflow.com/q/79693547) Why is @apply underlined in my Tailwind CSS input file in VS Code? (idknojust) — [79693787](https://stackoverflow.com/a/79693787)
 - – [79860030](https://stackoverflow.com/q/79860030) html-validate class-pattern: How to allow Tailwind CSS syntax while enforcing kebab-case? (Kevin Dodiya) — [79860078](https://stackoverflow.com/a/79860078)
+
+## Additional CSS citations
+
+These four answers support the guides but fall outside the 526-question Tailwind selection.
+
+- – [9459062](https://stackoverflow.com/q/9459062) In which order do CSS stylesheets override? (ian5v) — [79777970](https://stackoverflow.com/a/79777970)
+- – [76541191](https://stackoverflow.com/q/76541191) white-space: nowrap with flex: 1; child width too small to fit text (bonzo7aab) — [76541474](https://stackoverflow.com/a/76541474)
+- – [79272010](https://stackoverflow.com/q/79272010) How to ignore the scrollbar width when set an element's width? (rozsazoltan) — [79272231](https://stackoverflow.com/a/79272231)
+- – [79648382](https://stackoverflow.com/q/79648382) How to import a CSS font conditional on `html[lang]` attribute (Anton Strogonoff) — [79648397](https://stackoverflow.com/a/79648397)

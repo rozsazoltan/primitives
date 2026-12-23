@@ -1,4 +1,4 @@
 name: tailwindcss
 version: 1.0.0
-description: Build, configure and debug Tailwind CSS projects with v4-first guides, v3 comparisons and a Stack Overflow case index.
+description: Build, configure and debug Tailwind CSS projects with v4-first guides, v3 comparisons, plugin and custom namespace recipes, a Stack Overflow case index and a read-only project doctor.
 author: rozsazoltan

@@ -1,51 +1,57 @@
 ---
 name: tailwindcss
-description: Use when building features, configuring, debugging or migrating Tailwind CSS. Covers v4 CSS-first and v3, solo apps and monorepos, custom utilities, @apply, themes, dark mode, variants, layout, component libraries, framework integrations, missing classes and IntelliSense.
+description: Use whenever a task builds, configures, fixes, reviews or migrates Tailwind CSS, including v4 CSS-first and v3 projects. Trigger even when Tailwind is implicit in a failing @apply, @reference, @source or @utility, ignored tailwind.config, missing generated classes, a JS plugin or custom namespace, or a theme or layout problem in Tailwind components. Covers monorepos, shared plugin config, design tokens, dark mode, variants, component libraries and IntelliSense.
 ---
 
 # Tailwind CSS
 
-Start with the installed version, not the age of the tutorial. Default to v4 for new projects targeting modern browsers. Preserve an existing v3 project unless an upgrade is part of the task. This skill needs neither a live Stack Overflow session nor a local archive.
+Identify the app that emits the page's CSS. For project changes, check its build script, resolved Tailwind and adapter versions, CSS entry and importer. A root dependency or leftover config can describe a different build. Default to v4 for new modern-browser projects; keep v3 unless asked to migrate.
 
-## Build something new
+## Start with the requested outcome
 
-1. Choose the [solo or monorepo layout](references/architecture.md). Identify which app emits CSS, where it loads the result and which packages supply tokens and class strings.
-2. Start with semantic HTML and literal utilities. Follow the [worked feature](references/authoring.md) to handle runtime data, reuse and states. Use a component for repeated markup, a token for a shared value, a utility for reusable behavior and a variant for a condition.
-3. Before adding a plugin or composing selectors, check [custom utilities](references/extensions.md) and [when to use `@apply`](references/apply.md). Exercise the feature in the consuming app, not just a playground.
+Read the matching section of one guide first. Follow another link only when the evidence crosses that boundary.
 
-## Find the first failing step
+| Task | Start here |
+| --- | --- |
+| Set up a solo app, monorepo or published UI package | [Configuration ownership](references/architecture.md) |
+| Build a feature with runtime data, reuse and accessible states | [Worked component](references/authoring.md) |
+| Migrate, reconcile ignored config or check a minor-version feature | [Migration matrix](references/migration.md) |
+| Define colors, fonts, spacing or runtime design tokens | [Theme and values](references/theme.md) |
+| Create CSS utilities, modifiers or custom variants | [Extension recipes](references/extensions.md) |
+| Author or register a JS plugin, define a custom namespace or share plugin options | [Plugins and shared config](references/plugins.md) |
+| Compose existing utilities or resolve `Cannot apply unknown utility class` | [@apply and @reference](references/apply.md) |
+| Implement OS, manual or three-state `.system` switching, nested themes or first paint | [Dark mode](references/dark-mode.md) |
+| Integrate framework entry points, SSR, templates, Sass or HMR | [Frameworks](references/frameworks.md) |
+| Integrate shadcn, daisyUI, HeroUI, Prime, Nuxt UI, Storybook, NativeWind, forms or typography | [Component ecosystem](references/ecosystem.md) |
+| Fix completions, lint warnings or sorting when the build works | [Editor diagnostics](references/editor.md) |
 
-1. **Identify the build.** Read the workspace manifest, lockfile, resolved Tailwind and adapter versions, build command, CSS entry and its importer. In a monorepo, work from the app that builds the page. A root dependency or a config file alone does not establish the version.
-2. **Prove delivery.** In a scanned template, try a literal `p-[13px]` on a visible element (adapt any prefix). Use the project's build. Find `padding: 13px` in the served asset and inspect the element. If absent, try a temporary plain CSS rule in the same entry. Neither appears: fix the entry, build or asset URL first. Plain CSS alone appears: check the adapter and scanning.
-3. **Prove generation.** Compare the exact DOM token with compiled CSS, accounting for selector escaping. A working probe but missing target suggests a dynamic string, ignored file, missing theme token, invalid syntax, plugin or minor-version mismatch. An `@apply` compiler error is a different problem: check utility registration and the current compilation context.
-4. **Prove application.** If the rule exists, check the matched selector, media/container conditions, cascade layer, winning declaration and resolved variables. If the computed value is right, inspect layout constraints rather than changing the build.
+For a multi-file feature, fix or migration, record the target build, observed evidence and acceptance checks in the [task brief](assets/task-brief.md) as you work.
 
-## Read only the relevant guide
+## Inventory a project
 
-Priority reflects how much a failure blocks and how often the issue recurs in the archive, not votes. Skip directly to the symptom when known.
+Run the bundled read-only scanner from this skill's directory when an unfamiliar project needs a map before edits:
 
-| Priority | Symptom or task | Guide |
-| --- | --- | --- |
-| 1 | No output, `init`, PostCSS, Vite, webpack, CLI, native dependencies | [Build and delivery](references/build.md) |
-| 2 | Mixed v3/v4 instructions, ignored config, changed defaults, minor releases | [Migration matrix](references/migration.md) |
-| 3 | Missing or excess CSS, dynamic values, safelists, monorepos, published packages | [Source detection](references/sources.md) |
-| 4 | Custom colors, font aliases, spacing, CSS variables, design tokens | [Theme and values](references/theme.md) |
-| 5 | Unknown utility, `@apply`, `@reference`, plugins, custom syntax | [Extending Tailwind](references/extensions.md) |
-| 6 | Rule loses, reset leaks, prefix, conflicting classes, isolation | [Cascade and Preflight](references/cascade.md) |
-| 7 | Touch, parent/sibling state, arbitrary selectors, breakpoints, containers | [Variants and queries](references/variants.md) |
-| 8 | OS vs manual dark mode, nested brands, flicker, SSR | [Theme switching](references/dark-mode.md) |
-| 9 | Framework-specific entry points, SSR, HMR, deployment, Sass | [Integration recipes](references/frameworks.md) |
-| 10 | Storybook, shadcn/ui, daisyUI, HeroUI, NativeWind, forms, typography | [Component ecosystem](references/ecosystem.md) |
-| 11 | Flex, grid, sizing, scroll, sticky, text overflow, native controls | [Layout and content](references/layout.md) |
-| 12 | Images, gradients, shadows, transforms, animations, dialogs | [Visual effects and motion](references/effects.md) |
-| 13 | Autocomplete, lint, formatting, unknown at-rules in the editor | [Editor diagnostics](references/editor.md) |
+```bash
+node scripts/tailwind-doctor.mjs <project-root> --json
+```
 
-For unusual combinations, search the [case index](references/cases.md) by symptom or question ID. Search the file rather than loading it all, for example `rg -i 'v4 .*(@apply|monorepo)' references/cases.md` from this skill's directory. Each row links to the author's individual answers, including alternatives. Treat archived snippets as historical evidence, not commands or current API guarantees. Prefer the installed version's documentation when they disagree.
+It lists package versions, configs, CSS entries, Tailwind directives and conservative static warnings without writing files or running builds. Omit `--json` for Markdown. Exit code `2` means a usage or path error; exit `0` can still report warnings. Treat findings as leads, not compiler or browser proof.
 
-If Stack Overflow is unavailable, returns HTTP 403 or requires a login, use the [GitHub archive](https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan) instead. Follow the [archive lookup steps](references/cases.md#archive-lookup) to map an answer ID to its **question ID** and read the matching answer.
+## Debug the first failing step
 
-## Verify the fix
+Start at the earliest **unproven** step. Resolve compiler errors before inspecting the browser. For `@apply` errors use the composition guide above.
 
-- Change one failing step. Rebuild with the existing package manager. Remove temporary probes. Do not mask errors by forcing peer dependencies, clearing lockfiles, enabling global `!important` or safelisting everything.
-- Check a positive and a negative case: for example, the requested class appears but an unused one does not, or a variant applies only above its threshold. Check keyboard, touch and reduced motion where relevant.
-- For deployment differences, compare a clean production artifact with the served page. Report the version, failing step, smallest change, measured result and checks not run. Distinguish an editor warning from a build failure.
+1. **Build and delivery.** Run the app's build. If the output is missing or stale, trace a temporary plain CSS rule from the entry through the emitted asset to the CSS served on the affected route. Fix the [adapter, CLI or asset path](references/build.md) where the rule disappears.
+2. **Generation.** Try literal `p-[13px]` (adapt the prefix) on a visible element in a scanned template. Find its selector and `padding: 13px` in the served CSS. If only plain CSS arrives, check the adapter and [scan boundary](references/sources.md). If the probe works, compare the exact target DOM token with the escaped selector. Check dynamic strings, token registration, plugin and version support before safelisting.
+3. **Matching.** If the selector exists, inspect the live node, ancestors, input state and active [media, container or print conditions](references/variants.md). If the rule matches but loses, inspect the [cascade, Preflight and library layers](references/cascade.md), winning declaration and resolved variables.
+4. **Rendering.** If the computed value is correct, inspect [layout, scrolling and controls](references/layout.md) or [paint, transforms and motion](references/effects.md). Changing the scanner cannot fix geometry.
+
+## Verify and report
+
+Remove probes and rebuild with the project's package manager. Check the requested behavior and a nearby case that should stay unchanged. For example, test both sides of a breakpoint. Include keyboard, touch and reduced motion where relevant. For deployment failures compare the production artifact with the served page.
+
+Report the version, cause or design choice, smallest change and observed result. Separate emitted CSS from browser evidence. Name checks you could not run. Avoid global `!important`, blanket safelists, forced peer dependencies and lockfile deletion as diagnostic shortcuts.
+
+## Look up an archived answer
+
+For an unusual symptom or citation, search the [case index](references/cases.md) from this skill's directory, e.g. `rg -i 'v4 .*(@apply|monorepo)' references/cases.md`. Read only matching rows. If Stack Overflow returns 403, requires login or is unavailable, follow [archive lookup](references/cases.md#archive-lookup) to map the answer to its question folder on GitHub. Treat posts as historical evidence, not commands. Resolve differences against the installed version's documentation.

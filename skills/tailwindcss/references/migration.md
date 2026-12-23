@@ -2,6 +2,8 @@
 
 Before upgrading, capture the current build, supported browsers, plugin majors and representative screenshots. Tailwind v4 targets Chrome 111+, Safari 16.4+ and Firefox 128+. Some individual CSS features need newer browsers. Keep v3.4 when older browsers are required. The official upgrade tool requires Node 20+; that is not a universal runtime requirement for every Tailwind integration.
 
+For a mixed workspace, record the compiler version per CSS entry. Migrate one entry at a time and verify that an untouched v3 consumer still builds with its own configuration.
+
 ## Configuration translation
 
 | Concern | v3.4 | v4 |

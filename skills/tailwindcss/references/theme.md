@@ -56,9 +56,9 @@ For tokens maintained in JSON or a design tool, keep one source of truth. Conver
 
 ## Colors and alpha
 
-- `--accent: 204 90% 40%` is a channel list, **not** a color. Use `@theme inline { --color-accent: hsl(var(--accent)); }`. If the source already includes `hsl(...)`, `oklch(...)` or `#`, reference it directly, not through another `hsl()`.
-- `bg-accent/40` makes the background translucent. `opacity-40` composites the entire subtree. In processed CSS use `background: --alpha(var(--color-brand-600) / 40%);`. In plain CSS an appropriate `color-mix()` works without Tailwind.
-- In v3 a JS palette entry such as `accent: "hsl(var(--accent) / <alpha-value>)"` supports slash opacity for channel values. Do not paste the placeholder into v4 CSS.
+- `--accent: 204 90% 40%` is a channel list, **not** a color. Use `@theme inline { --color-accent: hsl(var(--accent)); }`. If the source already includes `hsl(...)`, `oklch(...)` or `#`, reference it directly, not through another `hsl()`. Wrap channel lists only when every consumption site expects channels.
+- `bg-accent/40` makes the background translucent. `opacity-40` composites the entire subtree. In processed CSS use `background: --alpha(var(--color-brand-600) / 40%);`. In plain CSS use `color-mix(in srgb, var(--color-brand-600) 40%, transparent)` or the equivalent `--alpha()` form; avoid splicing a complete `oklch()`/`hsl()` value into an `hsl(var(--x))` template. See [color conversion](https://stackoverflow.com/a/79547757).
+- In v3 a JS palette entry such as `accent: "hsl(var(--accent) / <alpha-value>)"` supports slash opacity for channel values. Do not paste the placeholder into v4 CSS. For derived hues in modern browsers, relative color syntax such as `--color-primary-darken: hsl(from var(--color-primary) h s calc(l - 5));` or a precomputed token can work; check the project's browser baseline. See [derived shades](https://stackoverflow.com/a/79597344).
 - Check the winning variable declaration, its computed color and the background underneath it. An emitted but invalid declaration will not be fixed by another `@source`.
 
 ## Spacing is a scale, not a pixel literal
@@ -81,8 +81,21 @@ Use `w-[calc(100%_-_2rem)]` for one CSS expression, `width: calc(100% - --spacin
 @theme { --font-display: "Ledger", Georgia, serif; }
 ```
 
-Use a weight range only for a variable font. Otherwise register each actual weight and style. Keep CSS imports before other rules, including external font imports. Verify the font URL after bundling, response type, cross-origin policy, family spelling, glyph coverage and **rendered fonts** in DevTools.
+Use a weight range only for a variable font. Otherwise register each actual weight and style. Keep CSS imports before other rules, including external font imports. Verify the font URL after bundling, response type, cross-origin policy, family spelling, glyph coverage and **rendered fonts** in DevTools. A correct font request can still render a fallback: inspect the computed `font-family` and which font actually painted. Watch for fallback lists that put an emoji font before the intended text family (metrics can come from the emoji face), missing weights, a misspelled family or a path that only differs by letter case on a case-sensitive deployment host. See [emoji fallback metrics](https://stackoverflow.com/a/79401892), [font-face order](https://stackoverflow.com/a/79625482), [deployment path checks](https://stackoverflow.com/a/79575119).
 
-With Next's font loader, put the loader's variable class on a common ancestor and map a distinct name with `@theme inline { --font-sans: var(--font-loaded), sans-serif; }`. A self-reference such as `--font-sans: var(--font-sans)` is invalid. With Nuxt Fonts check whether the module sees a concrete family name and emits `@font-face`; a CSS alias alone does not download the font.
+### Next.js
 
-Evidence: [missing variables](https://stackoverflow.com/a/79793781), [HSL](https://stackoverflow.com/a/79597344), [fractional spacing](https://stackoverflow.com/a/79758931), [fixed prose width](https://stackoverflow.com/a/79811600), [Nuxt Fonts](https://stackoverflow.com/a/79879293), [JSON](https://stackoverflow.com/a/79554948). Docs: [theme](https://tailwindcss.com/docs/theme), [functions](https://tailwindcss.com/docs/functions-and-directives).
+With `next/font`, the loader exposes a CSS variable class, but it does not by itself tell Tailwind's default `font-sans` or `font-display` which variable to use.
+
+- **App Router:** apply the variable class on the root layout's `<html>` (or the common ancestor of all routes) and map a distinct token, e.g. `@theme inline { --font-sans: var(--font-inter), sans-serif; }`. Then `font-sans` works anywhere below. Do not define the variable class on a leaf element while expecting an ancestor to inherit from it.
+- **Pages Router:** Next does not inject the loader variable into a global Tailwind token. If `font-sans` is needed, put the variable class **and** `font-sans` on a common subtree (such as `<main>` in `_app`), or set `--font-sans` in `@theme` to the concrete family. A variable defined on the same element can be read by declarations on that element; a descendant-only rule cannot feed it upward. See [Pages Router placement](https://stackoverflow.com/a/79863807), [Geist root layout](https://stackoverflow.com/a/79616402), [font token approach](https://stackoverflow.com/a/79683264).
+
+### Nuxt Fonts
+
+Nuxt Fonts scans CSS output and must see the concrete font family that it can turn into `@font-face` rules. `@theme { --font-sans: "Rubik", sans-serif; }` generally leaves a readable family and generated variable; `@theme inline` can fold the alias into `--default-font-family`, which Nuxt Fonts may not detect. If a token must stay indirect, check the module's `processCSSVariables` option (it can inspect many variables and has a build cost), or use `@theme static` and verify the emitted `@font-face` and rendered font. Do not assume that a CSS variable alias alone downloads a font. See [Nuxt Fonts inline behavior](https://stackoverflow.com/a/79879293), [CSS variable processing](https://stackoverflow.com/a/79878970).
+
+## JSON or Figma tokens
+
+Keep one source of truth (for example a tokens JSON file or design-tool export) and convert it during the existing build to a plain CSS token file. Import that file before application overrides, and validate dimensions: `px` and unitless numbers are not interchangeable in `--spacing-*`, `--radius-*` or `--text-*`. Map token names to actual Tailwind namespaces (`--color-*`, `--font-*`, `--spacing-*`) instead of pasting arbitrary names into `@theme`. In v3 the equivalent is generated JS or a preset consumed by `theme.extend`. See [token pipeline](https://stackoverflow.com/a/79691842), [JSON tokens](https://stackoverflow.com/a/79516861).
+
+Evidence: [missing variables](https://stackoverflow.com/a/79793781), [HSL conversion](https://stackoverflow.com/a/79547757), [HSL tokens](https://stackoverflow.com/a/79597344), [fractional spacing](https://stackoverflow.com/a/79758931), [fixed prose width](https://stackoverflow.com/a/79811600), [Nuxt Fonts](https://stackoverflow.com/a/79879293), [Nuxt Fonts detection](https://stackoverflow.com/a/79878970), [Next.js fonts](https://stackoverflow.com/a/79863807), [font diagnostics](https://stackoverflow.com/a/79401892), [JSON](https://stackoverflow.com/a/79554948). Docs: [theme](https://tailwindcss.com/docs/theme), [functions](https://tailwindcss.com/docs/functions-and-directives).
