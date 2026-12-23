@@ -81,6 +81,13 @@ function focus(text, limit = 140) {
   return `${cut.slice(0, cut.lastIndexOf(" "))}…`
 }
 
+/** Upstream app-store-optimizer.md has mojibake emoji prefixes in headings and stray control characters. */
+function cleanBody(text) {
+  return body(text)
+    .replace(/^## [=<>][^\s]?(?:[ \t]+|\r?\n[ \t]+)/gm, "## ")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad]/g, "")
+}
+
 function agentFile(entry, sha, agent) {
   return `---
 description: ${agent.name} — ${focus(agent.description, 300)}
@@ -89,7 +96,7 @@ mode: subagent
 <!-- Source: ${UPSTREAM}@${sha} marketing/${entry.topic}/${agent.slug}.md (MIT). Upstream frontmatter is dropped because OpenCode rejects Claude-style tools and hex colours. -->
 <!-- Memory tools (agent_knowledge_*, recall) are not installed with this agent. When they are unavailable, work from the task and the user's own numbers, and say which facts you could not verify. -->
 
-${body(agent.text)}`
+${cleanBody(agent.text)}`
 }
 
 function agentManifest(entry) {

@@ -54,6 +54,7 @@ The ten maintained skills include optional `assets/` templates, runnable `exampl
 | `skills/instruction-writing` | Write always-loaded agent instructions with writing-for-agents: context budget, positive phrasing, pruning and verification |
 | `skills/javascript-typescript` | Modern JavaScript and TypeScript: language and runtime, types and tsconfig, ESM packages, ESLint and Prettier, Vitest and Node tests, runnable package/CLI and sync examples, offline verification and primary practitioner guidance (optional archive notes) |
 | `skills/laravel` | Laravel 13 and PHP: SQL-first data access, query plans, batched projections, validation, transactional outbox, queues, Pest, deployment, runnable overlay with import/outbox examples, isolated verification and primary practitioner guidance (optional archive notes) |
+| [skills/tailwindcss](skills/tailwindcss/SKILL.md) | Build and debug Tailwind CSS v4 features, design utilities, plugins and custom namespaces, configure apps and monorepos, migrate from v3, inspect projects with a bundled read-only project mapper and search the [Stack Overflow case index](skills/tailwindcss/references/cases.md) |
 | `skills/mariadb` | MariaDB agent skills: SQL statements, functions, client tools, connectors, query optimization, migrations, schema management, vector search and Laravel (86 skills) |
 | `skills/mengto-3d` | MengTo 3D: Three.js scenes, materials, lighting, cameras and procedural environments (51 skills) |
 | `skills/mengto-codex` | MengTo Codex: Codex workflows, prompts and agent task patterns (20 skills) |
@@ -87,6 +88,7 @@ apm install rozsazoltan/primitives/skills/hindsight-knowledge-bank-write --targe
 apm install rozsazoltan/primitives/skills/instruction-writing --target opencode
 apm install rozsazoltan/primitives/skills/javascript-typescript --target opencode
 apm install rozsazoltan/primitives/skills/laravel --target opencode
+apm install rozsazoltan/primitives/skills/tailwindcss --target opencode
 apm install rozsazoltan/primitives/skills/mariadb --target opencode
 apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
 apm install rozsazoltan/primitives/skills/pestphp --target opencode

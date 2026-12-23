@@ -2,8 +2,9 @@
 /**
  * Regenerates the unslop-anything skill and its OpenCode agent from erkamyaman/unslop-anything.
  *
- * The upstream skill folder is copied verbatim into skills/unslop-anything/, and
- * the skill's agents/openai.yaml becomes an OpenCode subagent package under
+ * The upstream skill folder is copied into skills/unslop-anything/, escaping
+ * literal zero-width joiners in JavaScript sources, and the skill's
+ * agents/openai.yaml becomes an OpenCode subagent package under
  * agents/unslop-anything/. Only those two directories are written.
  * Upstream content is MIT; see NOTICE.md.
  *
@@ -95,7 +96,9 @@ async function sync() {
   const scratch = await mkdtemp(join(tmpdir(), "unslop-anything-"))
   let interfaceYaml = ""
   for (const path of paths) {
-    const text = await download(`https://raw.githubusercontent.com/${UPSTREAM}/${sha}/${path}`)
+    let text = await download(`https://raw.githubusercontent.com/${UPSTREAM}/${sha}/${path}`)
+    // Literal U+200D in a JS regex is invisible to scanners; an escape preserves the pattern.
+    if (path.endsWith(".js")) text = text.replace(/\u200d/g, "\\u200d")
     if (path === `${prefix}agents/openai.yaml`) interfaceYaml = text
     const target = join(scratch, path)
     await mkdir(dirname(target), { recursive: true })
