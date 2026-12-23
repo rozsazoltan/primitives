@@ -15,7 +15,7 @@ Read the matching section of one guide first. Follow another link only when the 
 | --- | --- |
 | Set up a solo app, monorepo or published UI package | [Configuration ownership](references/architecture.md) |
 | Build a feature with runtime data, reuse and accessible states | [Worked component](references/authoring.md) |
-| Migrate, reconcile ignored config or check a minor-version feature | [Migration matrix](references/migration.md) |
+| Migrate, reconcile ignored config, translate v3 theme keys or check a minor-version feature | [Migration matrix](references/migration.md) and [v3 theme lookup](references/theme-migration.md) |
 | Define colors, fonts, spacing or runtime design tokens | [Theme and values](references/theme.md) |
 | Create CSS utilities, modifiers or custom variants | [Extension recipes](references/extensions.md) |
 | Author or register a JS plugin, define a custom namespace or share plugin options | [Plugins and shared config](references/plugins.md) |
@@ -27,15 +27,15 @@ Read the matching section of one guide first. Follow another link only when the 
 
 For a multi-file feature, fix or migration, record the target build, observed evidence and acceptance checks in the [task brief](assets/task-brief.md) as you work.
 
-## Inventory a project
+## Map a project
 
-Run the bundled read-only scanner from this skill's directory when an unfamiliar project needs a map before edits:
+Run the bundled read-only mapper from this skill's directory before editing an unfamiliar project or monorepo:
 
 ```bash
-node scripts/tailwind-doctor.mjs <project-root> --json
+node scripts/tailwind-map.mjs <project-root> --json
 ```
 
-It lists package versions, configs, CSS entries, Tailwind directives and conservative static warnings without writing files or running builds. Omit `--json` for Markdown. Exit code `2` means a usage or path error; exit `0` can still report warnings. Treat findings as leads, not compiler or browser proof.
+It maps final apps (a Tailwind entry plus an adapter or CLI signal), projects and packages, CSS entries, plugin definitions, `@plugin` references with literal options, config links, custom utilities, and relationships showing what loads what. Omit `--json` for Markdown. Exit code `2` means a usage or path error; exit `0` can still report warnings. Treat the static scan as leads, not compiler or browser proof.
 
 ## Debug the first failing step
 

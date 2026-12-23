@@ -42,7 +42,7 @@ module.exports = {
 }
 ```
 
-Verify `wide:text-ocean` and `prose`. If migrating incrementally, start with the import and `@config "../tailwind.config.cjs";` instead. CSS definitions take precedence where merged. Avoid registering plugins twice. The legacy `corePlugins`, `safelist` and `separator` config options are not supported in v4. To omit the reset, use [partial imports](cascade.md). To replace `theme.container`, use [container utilities](variants.md).
+Verify `wide:text-ocean` and `prose`. If migrating incrementally, start with the import and `@config "../tailwind.config.cjs";` instead. CSS definitions take precedence where merged. Avoid registering plugins twice. For key-by-key `theme` / `theme.extend` translation, including the undocumented per-utility namespaces, use the [v3 theme key to v4 namespace lookup](theme-migration.md). The legacy `corePlugins`, `safelist` and `separator` config options are not supported in v4. To omit the reset, use [partial imports](cascade.md). To replace `theme.container`, use [container utilities](variants.md).
 
 ## Visual regressions even when the build passes
 

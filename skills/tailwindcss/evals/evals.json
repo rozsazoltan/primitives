@@ -47,6 +47,29 @@
         "Registers or scans `packages/ui/src` in shop only; admin's CSS entry does not gain the plugin or shared UI scan.",
         "Verifies emitted plugin and token output in shop, absence in admin, option-dependent output and a responsive or arbitrary case; checks the packed or workspace plugin entry rather than private imports."
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "We inherited a Tailwind v4 monorepo with apps/shop, apps/admin and packages/tw-plugin. Before editing, inventory which projects are final apps, which CSS entries each loads, where plugin definitions and @plugin options live, which custom utilities exist, and what loads what.",
+      "expected_output": "Use the bundled read-only project mapper, distinguish final apps from shared packages, trace entry closures, plugin references, utilities and relationships, and treat results as static leads.",
+      "files": [],
+      "expectations": [
+        "Runs `node scripts/tailwind-map.mjs <project-root> --json` (or the Markdown form) from the skill directory instead of guessing project structure.",
+        "Identifies final apps as projects owning a Tailwind entry with an adapter or CLI signal, and separates shared plugin/utility packages.",
+        "Reads `projects`, `finalApps`, `plugins`, `pluginReferences`, `utilities` and relationship edges to locate definitions and trace which CSS entry loads which plugin/config/shared CSS.",
+        "Treats mapper findings as read-only static leads and verifies real emitted CSS or browser behavior separately."
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "We are migrating a Tailwind v3 config with theme.colors, theme.backgroundColor, theme.textColor, theme.inset and theme.spacing. How do these translate into v4 @theme namespaces, and where is the archived mapping?",
+      "expected_output": "Translate v3 JS theme keys into @theme namespaces, distinguish shared color/spacing namespaces from per-utility aliases, correct the archived inset mistake, and verify with the installed compiler.",
+      "files": [],
+      "expectations": [
+        "Maps shared `theme.colors` to `--color-*`, scoped `backgroundColor`/`textColor` to `--background-color-*`/`--text-color-*`, and spacing to `--spacing-*` inside `@theme`.",
+        "Explains that per-utility color and spacing namespaces exist but shared namespaces are preferred unless one utility needs an isolated scale.",
+        "Correctly maps `inset` to `--inset-*` (falling back to `--spacing-*`), not `--inset-shadow-*`, and consults the archived discussion/lookup with a compiler check."
+      ]
     }
   ]
 }

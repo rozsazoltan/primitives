@@ -765,3 +765,7 @@ These four answers support the guides but fall outside the 526-question Tailwind
 - – [76541191](https://stackoverflow.com/q/76541191) white-space: nowrap with flex: 1; child width too small to fit text (bonzo7aab) — [76541474](https://stackoverflow.com/a/76541474)
 - – [79272010](https://stackoverflow.com/q/79272010) How to ignore the scrollbar width when set an element's width? (rozsazoltan) — [79272231](https://stackoverflow.com/a/79272231)
 - – [79648382](https://stackoverflow.com/q/79648382) How to import a CSS font conditional on `html[lang]` attribute (Anton Strogonoff) — [79648397](https://stackoverflow.com/a/79648397)
+
+## Additional GitHub discussion snapshot
+
+- [TailwindLabs Discussion 19020](https://github.com/tailwindlabs/tailwindcss/discussions/19020): Which Tailwind CSS v4 namespace matches a v3 theme key? — accepted answer by rozsazoltan. Raw snapshot: `discussions/tailwindlabs/tailwindcss/19020/{question,answer,comments}.md`; reconciled lookup: [v3 theme keys to v4 namespaces](theme-migration.md).
