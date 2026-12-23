@@ -12,6 +12,7 @@ Each primitive is its own directory and follows the layout used by agent hosts s
 | `skills/` | Skill packages (`SKILL.md`) |
 | `commands/` | Command packages |
 | `instructions/` | Instruction packages |
+| `sources/` | Archived Stack Overflow and GitHub Discussion snapshots cited by skills |
 
 An empty directory keeps a `.gitkeep` so the layout stays visible.
 

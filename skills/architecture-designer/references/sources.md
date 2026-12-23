@@ -101,7 +101,7 @@ Research snapshot: 2026-12-22. Use official documentation for API contracts, pra
 ## Supplemental archive (not primary authority)
 
 - Stack Overflow answer history: https://stackoverflow.com/users/rozsazoltan?tab=answers&sort=votes
-- Archived snapshot in this repository: `stackoverflow/rozsazoltan/`, 840 questions / 896 answers, saved 2026-12-22T17:00:45.419Z; pinned commit `c46ccf7464670f13eb3c937722f5cc4d4b0a5349`.
+- Archived snapshot in this repository: `sources/stackoverflow/rozsazoltan/`, 840 questions / 896 answers, saved 2026-12-22T17:00:45.419Z.
 - Historical answers are optional leads for symptoms, not primary authority. Current official docs, release notes and named practitioners take precedence, followed by repository conventions and verified local evidence. Each sibling skill links relevant archived cases where they exist (Rust has zero archived Rust-tagged cases).
 
 ## Caveats

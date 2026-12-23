@@ -1,6 +1,6 @@
 # Stack Overflow case index (JavaScript and TypeScript)
 
-Search by error, library, question number or tag. Read the linked guide first. Each question number also locates `stackoverflow/rozsazoltan/<id>/{question,tags,answer}.md` in the source repository. Links on answer IDs open the original posts by [rozsazoltan](https://stackoverflow.com/users/rozsazoltan?tab=answers). Titles identify the original questions; their authors are credited alongside them. See [Stack Overflow content licensing](https://stackoverflow.com/help/licensing).
+Search by error, library, question number or tag. Read the linked guide first. Each question number also locates `sources/stackoverflow/rozsazoltan/<id>/{question,tags,answer}.md` in the source repository. Links on answer IDs open the original posts by [rozsazoltan](https://stackoverflow.com/users/rozsazoltan?tab=answers). Titles identify the original questions; their authors are credited alongside them. See [Stack Overflow content licensing](https://stackoverflow.com/help/licensing).
 
 Snapshot: 2026-12-22 UTC. This curated index selects **45 questions and 49 answers** that exercise JavaScript language/runtime behavior, TypeScript type-system rules, package/build tooling and Vitest/Node configuration. It excludes framework- and styling-specific questions: Laravel cases live in the Laravel package, Vue/Nuxt cases in the Vue package, and Tailwind/PostCSS layout cases in the Tailwind CSS package when installed. `ts` marks the 14 questions carrying a `typescript` tag. Every question and answer appears once, grouped by primary symptom. The archive has no scores. Multiple answers can reflect updates, incompatible versions or different approaches; do not combine them blindly.
 
@@ -9,7 +9,7 @@ Snapshot: 2026-12-22 UTC. This curated index selects **45 questions and 49 answe
 If Stack Overflow is blocked (including HTTP 403), unavailable or behind a login, use the GitHub snapshot instead.
 
 1. For a `/q/` link, use the question ID directly. For an `/a/` link, search this index for the exact answer URL and take the `/q/` ID on the same row. The folder name is **never the answer ID**.
-2. Open `https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
+2. Open `https://github.com/rozsazoltan/primitives/tree/master/sources/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
 3. Match `Answer ID` in `answer.md` if a specific answer was cited. Otherwise review every `## Answer i of N` section. Cite the GitHub file as an archived snapshot, not a live check.
 
 Archived answers record past questions and may target older framework, compiler or package versions. Check [sources.md](sources.md) and the installed project docs before applying an API.

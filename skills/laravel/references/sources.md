@@ -82,4 +82,4 @@ Packagist metadata on 2026-12-22 reported `laravel/framework` 13.49.0, Pest 5.5.
 
 ## Archive note
 
-The repository's archived Stack Overflow cases under `stackoverflow/rozsazoltan/` are user-contributed examples and symptoms, not official Laravel documentation. See [cases.md](cases.md) for filtered lookup rows and the pinned snapshot commit.
+The repository's archived Stack Overflow cases under `sources/stackoverflow/rozsazoltan/` are user-contributed examples and symptoms, not official Laravel documentation. See [cases.md](cases.md) for filtered lookup rows and archive lookup instructions.

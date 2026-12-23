@@ -1,6 +1,6 @@
 # Stack Overflow case index
 
-Search by error, library, question number or tag (`v4`, `v3`). Read the linked guide first. Each question number also locates `stackoverflow/rozsazoltan/<id>/{question,tags,answer}.md` in the source repository. Links on answer IDs open the original posts by [rozsazoltan](https://stackoverflow.com/users/rozsazoltan?tab=answers). Titles identify the original questions; their authors are credited alongside them. See [Stack Overflow content licensing](https://stackoverflow.com/help/licensing).
+Search by error, library, question number or tag (`v4`, `v3`). Read the linked guide first. Each question number also locates `sources/stackoverflow/rozsazoltan/<id>/{question,tags,answer}.md` in the source repository. Links on answer IDs open the original posts by [rozsazoltan](https://stackoverflow.com/users/rozsazoltan?tab=answers). Titles identify the original questions; their authors are credited alongside them. See [Stack Overflow content licensing](https://stackoverflow.com/help/licensing).
 
 Snapshot: 2026-12-22 UTC. Out of 840 questions, 515 had a tag containing `tailwind`. Another 11 matched Tailwind or related library names in the posts or metadata. All 526 questions and 571 answers in this selection are listed once, grouped by primary symptom. `v4` marks all 233 `tailwind-css-4` questions (253 answers); `v3` marks `tailwind-css-3`. A dash means neither tag, not a version inference. The archive has no scores. Multiple answers can reflect updates, incompatible versions or different approaches; do not combine them blindly.
 
@@ -9,10 +9,10 @@ Snapshot: 2026-12-22 UTC. Out of 840 questions, 515 had a tag containing `tailwi
 If Stack Overflow is blocked (including HTTP 403), unavailable or behind a login, use the GitHub snapshot instead.
 
 1. For a `/q/` link, use the question ID directly. For an `/a/` link, search this index for the exact answer URL and take the `/q/` ID on the same row. The folder name is **never the answer ID**.
-2. Open `https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
+2. Open `https://github.com/rozsazoltan/primitives/tree/master/sources/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
 3. Match `Answer ID` in `answer.md` if a specific answer was cited. Otherwise review every `## Answer i of N` section. Cite the GitHub file as an archived snapshot, not a live check.
 
-Example: `/a/79403000` maps to [question 79380519](https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/79380519). Read the **second** section of [answer.md](https://github.com/rozsazoltan/primitives/blob/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/79380519/answer.md).
+Example: `/a/79403000` maps to [question 79380519](https://github.com/rozsazoltan/primitives/tree/master/sources/stackoverflow/rozsazoltan/79380519). Read the **second** section of [answer.md](https://github.com/rozsazoltan/primitives/blob/master/sources/stackoverflow/rozsazoltan/79380519/answer.md).
 
 ## Find a topic
 
@@ -768,4 +768,4 @@ These four answers support the guides but fall outside the 526-question Tailwind
 
 ## Additional GitHub discussion snapshot
 
-- [TailwindLabs Discussion 19020](https://github.com/tailwindlabs/tailwindcss/discussions/19020): Which Tailwind CSS v4 namespace matches a v3 theme key? — accepted answer by rozsazoltan. Raw snapshot: `discussions/tailwindlabs/tailwindcss/19020/{question,answer,comments}.md`; reconciled lookup: [v3 theme keys to v4 namespaces](theme-migration.md).
+- [TailwindLabs Discussion 19020](https://github.com/tailwindlabs/tailwindcss/discussions/19020): Which Tailwind CSS v4 namespace matches a v3 theme key? — accepted answer by rozsazoltan. Raw snapshot: `sources/discussions/tailwindlabs/tailwindcss/19020/{question,answer,comments}.md`; reconciled lookup: [v3 theme keys to v4 namespaces](theme-migration.md).

@@ -1,6 +1,6 @@
 # Stack Overflow case index (Vue 3)
 
-Search by error, library, question number or tag. Read the linked guide first. Each question number also locates `stackoverflow/rozsazoltan/<id>/{question,tags,answer}.md` in the source repository. Links on answer IDs open the original posts by [rozsazoltan](https://stackoverflow.com/users/rozsazoltan?tab=answers). Titles identify the original questions; their authors are credited alongside them. See [Stack Overflow content licensing](https://stackoverflow.com/help/licensing).
+Search by error, library, question number or tag. Read the linked guide first. Each question number also locates `sources/stackoverflow/rozsazoltan/<id>/{question,tags,answer}.md` in the source repository. Links on answer IDs open the original posts by [rozsazoltan](https://stackoverflow.com/users/rozsazoltan?tab=answers). Titles identify the original questions; their authors are credited alongside them. See [Stack Overflow content licensing](https://stackoverflow.com/help/licensing).
 
 Snapshot: 2026-12-22 UTC. Out of 840 archived questions, this index includes every Vue or Nuxt family tag (any tag containing `vue`, any `nuxt*` tag, or `pinia`): **122 questions and 131 answers**. Every question and answer appears once, grouped by primary symptom. `tailwind` marks the 34 questions that also carry a Tailwind CSS tag. The archive has no scores. Multiple answers can reflect updates, incompatible versions or different approaches; do not combine them blindly.
 
@@ -9,7 +9,7 @@ Snapshot: 2026-12-22 UTC. Out of 840 archived questions, this index includes eve
 If Stack Overflow is blocked (including HTTP 403), unavailable or behind a login, use the GitHub snapshot instead.
 
 1. For a `/q/` link, use the question ID directly. For an `/a/` link, search this index for the exact answer URL and take the `/q/` ID on the same row. The folder name is **never the answer ID**.
-2. Open `https://github.com/rozsazoltan/primitives/tree/c46ccf7464670f13eb3c937722f5cc4d4b0a5349/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
+2. Open `https://github.com/rozsazoltan/primitives/tree/master/sources/stackoverflow/rozsazoltan/<question_id>/`. Read `question.md` for context, `tags.md` for version clues and `answer.md` for the author's solutions.
 3. Match `Answer ID` in `answer.md` if a specific answer was cited. Otherwise review every `## Answer i of N` section. Cite the GitHub file as an archived snapshot, not a live check.
 
 Archived answers record past questions and may target older framework, compiler or package versions. Check [sources.md](sources.md) and the installed project docs before applying an API.

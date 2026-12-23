@@ -97,7 +97,7 @@ Research snapshot: 2026-12-22. Check runtime behavior against the target platfor
 ## Repository Stack Overflow archive
 
 - Author answer history: https://stackoverflow.com/users/rozsazoltan?tab=answers&sort=votes
-- Archive snapshot: `stackoverflow/rozsazoltan/` in this repository, saved 2026-12-22T17:00:45.419Z; pinned commit `c46ccf7464670f13eb3c937722f5cc4d4b0a5349`.
+- Archive snapshot: `sources/stackoverflow/rozsazoltan/` in this repository, saved 2026-12-22T17:00:45.419Z.
 - Coverage details, selection rules and archive lookup instructions: [cases.md](cases.md).
 - Stack Overflow content licensing: https://stackoverflow.com/help/licensing
 
