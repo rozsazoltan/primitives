@@ -1,0 +1,38 @@
+{
+  "skill_name": "pestphp",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Our Laravel CSV importer normalizes names and rejects invalid rows. Write Pest tests for the normalization cases, duplicate headers and invalid row exceptions without touching a database or production data.",
+      "expected_output": "Focused Pest tests with named datasets, explicit expectation and exception assertions, isolated hooks and a clear verification command.",
+      "files": [],
+      "expectations": [
+        "Uses Pest test/it syntax with named dataset cases and explicit expectation assertions, including exception type and message where relevant.",
+        "Keeps setup and cleanup isolated per test, uses synthetic input and does not add production data, secrets or unnecessary database dependencies.",
+        "Runs a focused test command and reports what was not verified, such as full Laravel integration."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A Laravel 13 API lets authenticated members fetch invoices by ID. Add Pest feature tests for guest access, wrong roles, cross-tenant object access, tenant list filtering and spoofed tenant_id input. Our policy returns 404 for other tenants' objects.",
+      "expected_output": "Laravel feature tests using the base TestCase and database isolation, with synthetic tenants and implementation-backed negative authorization assertions.",
+      "files": [],
+      "expectations": [
+        "Configures Tests\\TestCase and RefreshDatabase or another documented isolation trait, using factories with synthetic tenants and users.",
+        "Asserts 401 or the agreed redirect for guests, 403 for wrong roles and 404 for cross-tenant objects, and verifies database state or absence of side effects.",
+        "Checks that tenant lists contain only the authenticated tenant's rows and that spoofed tenant_id input is ignored or rejected, without using production data or credentials."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "We want 100% code coverage and a mutation score gate in CI, plus parallel Pest runs and a few Playwright browser tests. What should we configure, in what order, and what remains unverified after a local run?",
+      "expected_output": "A bounded coverage, mutation, parallel, browser and CI verification plan that states prerequisites, isolation needs and concrete limits.",
+      "files": [],
+      "expectations": [
+        "Requires XDebug 3+ or PCOV with XDEBUG_MODE=coverage for coverage, explains that coverage does not prove assertion quality, and uses a baseline-based mutation threshold rather than assuming 100% is safe.",
+        "Explains Pest parallel isolation and Laravel per-process test database creation or recreation, and limits browser tests to critical journeys with synthetic data and explicit Playwright CI installation.",
+        "States which checks actually ran and clearly reports that unrun browser, parallel database, mutation, coverage, CI and upgrade checks remain unverified."
+      ]
+    }
+  ]
+}

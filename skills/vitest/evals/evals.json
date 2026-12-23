@@ -1,0 +1,38 @@
+{
+  "skill_name": "vitest",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Our Vue 3 monorepo has pure TypeScript tests and component tests in jsdom. After moving to Vitest 5, some tests run twice and a setup file from one project seems to affect another. What configuration should we inspect, and how should CI run only the Vue project?",
+      "expected_output": "Use explicit named projects with narrow includes, verify Vitest 5 root inheritance, and run vitest run --project vue in CI.",
+      "files": [],
+      "expectations": [
+        "Use test.projects with unique names and explicit include and environment values, and check that the root config is not being discovered as an extra project.",
+        "Check Vitest 5 inline project inheritance (extends defaults to true and arrays merge); use extends: false for isolation when needed.",
+        "Run vitest run --project vue in CI and keep the Vue plugin available to the Vue project."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A search autocomplete test sometimes shows an older result, and a pending request can survive after the test fails. It currently uses setTimeout polling and retries the test three times. How should we make it deterministic and clean?",
+      "expected_output": "Replace retries and sleeps with deterministic time control, stale-result guarding, AbortSignal cleanup and bounded waits.",
+      "files": [],
+      "expectations": [
+        "Use fake timers with async advancement and restore real timers in afterEach, or inject an explicit clock; verify pending timers are cleared.",
+        "Abort superseded requests and guard state updates with a request token so late results are ignored even if abort is cooperative.",
+        "Use test-context signal or afterEach/finally cleanup, bound waits with expect.poll or vi.waitFor timeouts, await async assertions, and do not mask the race with retries."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Should a Vue status-card test run in node, jsdom or browser mode? What does the bundled scripts/verify-examples.mjs prove, and which checks remain unverified?",
+      "expected_output": "Choose the boundary by behavior, explain scratch-copy verification, and state the gaps clearly.",
+      "files": [],
+      "expectations": [
+        "Keep pure logic in node; use jsdom with Vue Test Utils for props, events, forms and DOM updates, but not for CSS layout, real focus or browser-only APIs; use browser mode or E2E for those.",
+        "Explain that verify-examples.mjs copies the examples to a TMPDIR scratch directory, links preinstalled node_modules, never installs dependencies or writes the skill package, and runs the focused Vitest tests.",
+        "State that the verifier does not prove Playwright or browser mode, typechecking, coverage, real network or backend behavior, or a clean package installation."
+      ]
+    }
+  ]
+}

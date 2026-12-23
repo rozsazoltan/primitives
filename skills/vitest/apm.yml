@@ -1,0 +1,4 @@
+name: vitest
+version: 1.0.0
+description: Write, review and upgrade deterministic Vitest 5 test suites for JavaScript, TypeScript and Vue projects, including config and projects, assertions, mocks, fake timers, async abort cleanup, component and browser tests, snapshots, coverage and CI.
+author: rozsazoltan

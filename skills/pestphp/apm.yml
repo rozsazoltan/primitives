@@ -1,0 +1,4 @@
+name: pestphp
+version: 1.0.0
+description: Write, review, isolate and upgrade Pest PHP tests for PHP and Laravel projects, covering expectations, datasets, hooks, HTTP and tenant tests, fakes, coverage, mutation, parallel, browser and CI checks.
+author: rozsazoltan

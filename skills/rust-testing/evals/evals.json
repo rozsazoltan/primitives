@@ -1,0 +1,41 @@
+{
+  "skill_name": "rust-testing",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A Rust library has unit tests in src/lib.rs, but its public API and doc examples are untested and a --no-default-features build is never checked. How should we add integration and doc tests and verify them deterministically offline?",
+      "expected_output": "Add unit, integration and doc tests at the right layers, exercise feature combinations, and run them offline with locked dependencies and deterministic fixtures.",
+      "files": [],
+      "expectations": [
+        "Put unit tests in #[cfg(test)] modules in src, integration tests in files under tests/ with shared helpers in tests/common/mod.rs, and runnable examples in library doc comments.",
+        "Run cargo test --doc, check relevant feature combinations such as --no-default-features and --all-features, and use cargo test --offline --locked with an existing CARGO_HOME cache.",
+        "Use doctest attributes such as no_run, should_panic, compile_fail and edition2024 only for their documented behavior, keeping examples on the public API.",
+        "Make fixtures deterministic with injected clocks and root paths, unique temp directories and Drop cleanup; locate fixtures with CARGO_MANIFEST_DIR and avoid process-global cwd/env changes."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A Tokio service retries with backoff and its tests call real sleep and spawn one task per input, so CI is slow and flaky. It also normalizes user text and parses numeric limits. How should we test retry timing, concurrency and normalization/parsing properties deterministically?",
+      "expected_output": "Use Tokio tests with paused time and bounded concurrency, plus pure proptest properties with bounded strategies, shrinking and persisted regressions.",
+      "files": [],
+      "expectations": [
+        "Use #[tokio::test]; enable start_paused = true with the test-util feature and assert logical deadlines instead of real wall-clock sleeps, keeping an external wall-clock guard for hung non-yielding code.",
+        "Bound fan-out with Arc<Semaphore> permits and JoinSet, wrap per-operation work in tokio::time::timeout, move blocking work to spawn_blocking and avoid process-global state.",
+        "Write pure synchronous proptest properties for roundtrips, idempotence and output invariants using bounded strategies and a proportionate case count with shrinking.",
+        "Commit proptest-regressions failure files, convert minimized failures into deterministic regression tests, and pin proptest = \"=1.12.0\" in the example dev-dependencies."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "A team wants cargo-fuzz, cargo-mutants and LLVM coverage for a Rust parser, running all three on every pull request without limits and with production credentials in the environment. What should they do instead, and what are the prerequisites and bounds?",
+      "expected_output": "Run fast deterministic tests first, then use bounded, isolated and proportionate fuzz, mutation and coverage checks without production secrets.",
+      "files": [],
+      "expectations": [
+        "Run unit, integration, doc and property tests on every change; scope cargo-mutants with --in-diff or file filters, --timeout and conservative --jobs, and avoid --in-place on valuable worktrees.",
+        "Run cargo-fuzz only in an isolated disposable environment with nightly and LLVM sanitizer prerequisites, capped input, CPU, memory and time (for example -- -max_total_time=300 -max_len=4096 -timeout=5 -rss_limit_mb=1024), and no network or real credentials.",
+        "Use -C instrument-coverage with compatible llvm-tools-preview and LLVM versions, route LLVM_PROFILE_FILE to scratch, treat coverage as a gap finder rather than proof, and note doctest coverage needs unstable options.",
+        "Never run unbounded fuzz or mutation loops, never install missing tools or crates from a read-only verifier, use synthetic test data, keep crash artifacts out of the package, and report skipped prerequisites honestly."
+      ]
+    }
+  ]
+}

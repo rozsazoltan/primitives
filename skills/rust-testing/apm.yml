@@ -1,0 +1,4 @@
+name: rust-testing
+version: 1.0.0
+description: Test Rust code with Cargo unit, integration and doc tests, deterministic fixtures and seams, Tokio async and paused-time tests, proptest properties, and proportionate fuzzing, mutation and coverage checks with safety limits and offline verification.
+author: rozsazoltan

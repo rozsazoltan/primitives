@@ -1,6 +1,6 @@
 ---
 name: stack-skill-updater
-description: Audit, refresh or repair one maintained skill package (laravel, vue, rust, javascript-typescript or architecture-designer). Use for stale sources, version drift, broken examples and routing regressions in these skills, not application upgrades or generated packages.
+description: Audit, refresh or repair one maintained skill package (laravel, vue, rust, javascript-typescript, architecture-designer, vitest, pestphp, rust-testing or project-recon). Use for stale sources, version drift, broken examples and routing regressions in these skills, not application upgrades or generated packages.
 ---
 
 # Refresh one stack skill

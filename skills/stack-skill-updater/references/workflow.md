@@ -13,6 +13,10 @@ Target slugs map directly to package folders:
 | `rust` | `skills/rust/` |
 | `javascript-typescript` | `skills/javascript-typescript/` |
 | `architecture-designer` | `skills/architecture-designer/` |
+| `vitest` | `skills/vitest/` |
+| `pestphp` | `skills/pestphp/` |
+| `rust-testing` | `skills/rust-testing/` |
+| `project-recon` | `skills/project-recon/` |
 
 - If the request names several targets, confirm which one comes first and run this workflow for that target only. Return the report before starting another target as a new pass.
 - Reject unknown targets and explain the supported set. Do not silently substitute a similar skill.

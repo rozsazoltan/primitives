@@ -41,7 +41,7 @@ The agents land in `.opencode/agents/<name>.md` and appear as subagents in the s
 
 ## Skills
 
-The five maintained stack skills and `stack-skill-updater` include optional `assets/` templates, runnable `examples/` where useful, focused `scripts/` for repeatable offline verification, and three `evals/evals.json` scenarios. Start with `SKILL.md` and open only the material relevant to the task; reference guides link to the canonical example files instead of duplicating code. Scripts never install dependencies, write into an installed skill, or change database state; some checks need project-provided toolchains or caches and say so. For a regression check, give separate sessions the same `prompt` with the previous and current skill. Keep `expected_output` and `expectations` hidden until grading. Record evidence for each criterion; a good answer does not prove that the example runs or that the host selects the skill automatically.
+The ten maintained skills include optional `assets/` templates, runnable `examples/` where useful, focused `scripts/` for repeatable offline verification, and three `evals/evals.json` scenarios. Start with `SKILL.md` and open only the material relevant to the task; reference guides link to the canonical example files instead of duplicating code. Scripts never install dependencies, write into an installed skill, or change database state; some checks need project-provided toolchains or caches and say so. For a regression check, give separate sessions the same `prompt` with the previous and current skill. Keep `expected_output` and `expectations` hidden until grading. Record evidence for each criterion; a good answer does not prove that the example runs or that the host selects the skill automatically.
 
 | Package | Covers |
 | --- | --- |
@@ -67,9 +67,13 @@ The five maintained stack skills and `stack-skill-updater` include optional `ass
 | `skills/mengto-video-editing` | MengTo video editing: pacing, transitions and post-production (12 skills) |
 | `skills/mengto-web-design` | MengTo web design: layout, styling, responsive behavior and landing pages (117 skills) |
 | `skills/mengto-workflow` | MengTo workflow: reusable agent and project workflows (5 skills) |
+| `skills/pestphp` | Pest for PHP and Laravel: expectations, datasets, hooks, Laravel feature tests, isolation, parallel and coverage guidance, standalone runnable example and offline verification |
+| `skills/project-recon` | Read-only monorepo reconnaissance: bounded manifest scan, workspace packages, framework and test-runner detection, skill recommendations, JSON/Markdown reports and tests |
 | `skills/rust` | Rust and Cargo: ownership, errors, Tokio, profiling and benchmark design, compiled development patterns, named practitioners, Clippy, RustSec, beta Laravel Rust, runnable Cargo/CSV examples and offline verification |
+| `skills/rust-testing` | Rust testing: unit, integration and doc tests, deterministic seams, Tokio async tests, property tests with proptest, fuzz/mutation/coverage bounds and a runnable Cargo example |
 | `skills/stack-skill-updater` | Refresh one stack skill at a time: source and compatibility review, lean routing, on-demand references, single-target before/after fixture and read-only package checker |
 | `skills/unslop-anything` | Find and fix AI-looking UI in mobile and web apps, with a static detector and style references |
+| `skills/vitest` | Vitest for JavaScript, TypeScript and Vue: projects, assertions, mocks and timers, async/abort/cleanup, component/browser testing, snapshots, coverage, CI, runnable example and offline verification |
 | `skills/vue` | Vue 3: reactivity and composables, components, routing and state with Pinia and VueUse, Vitest and Test Utils, runnable task-board and offline-capture examples, offline doc checks and primary practitioner guidance (optional archive notes) |
 
 Install a skill with APM:
@@ -85,9 +89,13 @@ apm install rozsazoltan/primitives/skills/javascript-typescript --target opencod
 apm install rozsazoltan/primitives/skills/laravel --target opencode
 apm install rozsazoltan/primitives/skills/mariadb --target opencode
 apm install rozsazoltan/primitives/skills/mengto-web-design --target opencode
+apm install rozsazoltan/primitives/skills/pestphp --target opencode
+apm install rozsazoltan/primitives/skills/project-recon --target opencode
 apm install rozsazoltan/primitives/skills/rust --target opencode
+apm install rozsazoltan/primitives/skills/rust-testing --target opencode
 apm install rozsazoltan/primitives/skills/stack-skill-updater --target opencode
 apm install rozsazoltan/primitives/skills/unslop-anything --target opencode
+apm install rozsazoltan/primitives/skills/vitest --target opencode
 apm install rozsazoltan/primitives/skills/vue --target opencode
 ```
 

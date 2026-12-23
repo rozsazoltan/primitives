@@ -87,6 +87,48 @@ This is a dated starting map, not a fixed bibliography. Follow the target's own 
 
 **Check before changing:** TypeScript 7 vs the peer range of the chosen typescript-eslint release; Node major versus ESLint/Vitest engines; ESM/CJS loader boundaries; exact optional property and runtime validation differences; Vitest project configuration; default strictness; generated output/whether formatting scripts include build artifacts. Test on the stated Node runtime only; do not extrapolate to other majors without running them.
 
+## Vitest
+
+**Official and platform references**
+
+- Vitest guide, config, CLI, projects, browser mode, coverage, snapshots, mocking, `vi` API and migration: https://vitest.dev/guide/ , https://vitest.dev/config/ , https://vitest.dev/guide/cli.html , https://vitest.dev/guide/projects , https://vitest.dev/guide/browser/ , https://vitest.dev/guide/coverage , https://vitest.dev/guide/snapshot , https://vitest.dev/guide/mocking , https://vitest.dev/api/vi , https://vitest.dev/guide/migration .
+- Vue Test Utils: https://test-utils.vuejs.org/guide/ ; Vue testing guide: https://vuejs.org/guide/scaling-up/testing.html .
+- Resolve Vitest, Vite, Node, Vue, jsdom and browser provider versions and peer ranges from released package metadata and release notes dated to the refresh; do not infer compatibility from prose alone.
+
+**Check before changing:** Vitest version versus Node engines and Vite peer range; `vitest` watch versus `vitest run`; split project configs must not discover duplicate tests; mock hoisting and import order; timer restore between tests; abort/unmount guards for stale async results; snapshot scope and churn; coverage thresholds versus actual assertion strength; removed options in migration guides.
+
+## Pest PHP
+
+**Official and platform references**
+
+- Pest documentation: https://pestphp.com/docs/installation , https://pestphp.com/docs/expectations , https://pestphp.com/docs/datasets , https://pestphp.com/docs/hooks , https://pestphp.com/docs/arch-testing , https://pestphp.com/docs/browser-testing , https://pestphp.com/docs/plugins , https://pestphp.com/docs/optimizing-tests .
+- Laravel testing, HTTP, database and mocking docs: https://laravel.com/docs/13.x/testing , https://laravel.com/docs/13.x/http-tests , https://laravel.com/docs/13.x/database-testing , https://laravel.com/docs/13.x/mocking ; verify the current Laravel major path on refresh.
+- PHPUnit baseline docs: https://docs.phpunit.de/en/13.4/ ; check the exact PHPUnit constraint required by the Pest release.
+
+**Check before changing:** Pest major versus PHP and PHPUnit floors; `RefreshDatabase` versus `DatabaseTransactions` isolation and destructiveness; parallel database isolation; time freezing and cleanup; dataset binding and mock scoping; browser-testing runtime prerequisites; replaced expectation or hook APIs.
+
+## Rust testing
+
+**Official and platform references**
+
+- Rust Book testing: https://doc.rust-lang.org/book/ch11-00-testing.html ; documentation tests: https://doc.rust-lang.org/rustdoc/documentation-tests.html ; `cargo test`: https://doc.rust-lang.org/cargo/commands/cargo-test.html ; targets and features: https://doc.rust-lang.org/cargo/reference/cargo-targets.html .
+- Tokio testing and paused time: https://tokio.rs/tokio/topics/testing , https://docs.rs/tokio/latest/tokio/time/fn.pause.html .
+- proptest: https://docs.rs/proptest/latest/proptest/ ; cargo-mutants: https://mutants.rs/ ; cargo-fuzz: https://rust-fuzz.github.io/book/cargo-fuzz.html ; Miri: https://github.com/rust-lang/miri ; coverage: https://doc.rust-lang.org/rustc/instrument-coverage.html .
+- Specialized security-testing reference: Trail of Bits skills, https://github.com/trailofbits/skills .
+
+**Check before changing:** feature-gated test modules and required features; unit versus integration test crate boundaries; doc-test examples compiling as external users; Tokio runtime flavor and paused-time feature flags; timeouts do not cancel blocking work; proptest regression seeds and shrinking; fuzz/nightly toolchain requirements; mutation/coverage cost versus claim; pinned crate/toolchain versions.
+
+## Project reconnaissance
+
+**Official and platform references**
+
+- npm workspaces: https://docs.npmjs.com/cli/v11/using-npm/workspaces ; pnpm workspaces: https://pnpm.io/workspaces ; Yarn workspaces: https://yarnpkg.com/concepts/workspaces .
+- Cargo workspaces: https://doc.rust-lang.org/cargo/reference/workspaces.html ; Cargo manifest: https://doc.rust-lang.org/cargo/reference/manifest.html .
+- npm package metadata: https://docs.npmjs.com/cli/v11/configuring-npm/package-json ; Composer schema: https://getcomposer.org/doc/04-schema.md .
+- Vitest projects: https://vitest.dev/guide/projects ; Pest installation and test layout: https://pestphp.com/docs/installation .
+
+**Check before changing:** workspace glob support differs by package manager; root scripts do not prove package ownership; config filenames can exist as stubs or examples; skip `node_modules`, `vendor`, `target`, VCS and build output; never read `.env`, lockfiles, secret files or source for reconnaissance; respect symlink boundaries; cap depth/entries/manifests/bytes and expose truncation warnings; preserve deterministic relative-path sorting and avoid executing package scripts.
+
 ## Architecture designer
 
 **Official and platform references**

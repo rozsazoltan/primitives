@@ -1,4 +1,4 @@
 name: stack-skill-updater
 version: 1.0.0
-description: Refresh or upgrade one maintained stack skill (Laravel, Vue, Rust, JavaScript/TypeScript or architecture-designer) from current primary sources and practitioner guidance, preserving progressive disclosure, runnable examples and verified references.
+description: Refresh or upgrade one maintained skill package (Laravel, Vue, Rust, JavaScript/TypeScript, architecture-designer, vitest, pestphp, rust-testing or project-recon) from current primary sources and practitioner guidance, preserving progressive disclosure, runnable examples and verified references.
 author: rozsazoltan

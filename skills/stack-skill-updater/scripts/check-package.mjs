@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TARGETS = ['laravel', 'vue', 'rust', 'javascript-typescript', 'architecture-designer'];
+const TARGETS = ['laravel', 'vue', 'rust', 'javascript-typescript', 'architecture-designer', 'vitest', 'pestphp', 'rust-testing', 'project-recon'];
 const SYNCED = ['mariadb', 'caveman-skills', 'unslop-anything'];
 const SYNCED_PREFIXES = ['mengto-'];
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
