@@ -44,11 +44,28 @@ function closeParen(text, at) {
   return -1;
 }
 
+// () => (save()) names save; parens around only a part of the body, as in (async () => {})(),
+// or around an object literal or another arrow stay
+function withoutParens(body) {
+  let inner = body;
+  while(/^\((?!\s*(?:\{|(?:async\s+)?function(?![\w$])|(?:async\s*)?(?:[A-Za-z_$][\w$]*|\([^()]*\))\s*=>))/.test(inner)) {
+    const end = closeParen(inner, 0);
+    if(end === -1 || !/^[\s;}]*$/.test(inner.slice(end))) {
+      break;
+    }
+
+    inner = inner.slice(1).trimStart();
+  }
+
+  return inner;
+}
+
 function callee(expression) {
   let body = expression
     .trim()
     .replace(/^async\s+/, "")
-    .replace(/^(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{?\s*/, "")
+    // a typed arrow, (): void => goBack(), is read past its return type
+    .replace(/^(?:\([^()]*\)(?:\s*:[^=(){}]+(?==>))?|[A-Za-z_$][\w$]*)\s*=>\s*\{?\s*/, "")
     .replace(/^function\s*\w*\s*\([^()]*\)\s*\{\s*/, "")
     .replace(/^\{\s*/, "");
   // #1626: a leading e.preventDefault(); or event.stopPropagation(); on the handler's own
@@ -61,11 +78,15 @@ function callee(expression) {
       body = body.slice(lead[0].length);
     }
   }
+  body = withoutParens(body);
   // #1556: a Swift handler wraps its call in try/await and often a Task,
   // so strip those prefixes to reach the call itself
   for(let prev = ""; prev !== body; ) {
     prev = body;
+    body = afterDeclaration(body);
     body = body
+      // a try block, or Swift's do block, names the call inside it
+      .replace(/^(?:try|do)\s*\{\s*/, "")
       .replace(/^(?:(?:await|return|void|try)\s+|try[?!]\s*)+/, "")
       .replace(/^Task(?:\.detached)?\s*(?:\([^()]*\))?\s*\{\s*/, "");
   }
@@ -74,6 +95,7 @@ function callee(expression) {
     const end = closeParen(body, body.indexOf("("));
     if (end === -1) break;
     body = body.slice(end).replace(/^\s*(?:\{\s*)?/, "").replace(/^return(?:@[A-Za-z_$][\w$]*)?\s*(?:;|\r?\n)\s*/, "").replace(/^(?:await|return|void)\s+/, "");
+    body = afterDeclaration(body);
   }
   // #1412: a Kotlin method reference keeps its method, vm::save and ::logOut
   const ref = /^((?:[A-Za-z_$][\w$.]*)?::[A-Za-z_$][\w$]*)/.exec(body);
@@ -83,6 +105,55 @@ function callee(expression) {
 
   const m = /^[!]?\s*([A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*)/.exec(body);
   return m ? m[1].replace(/\?\./g, ".") : null;
+}
+
+// index just past the statement at the start of `body`: a `;`, or a line end that does not
+// continue the expression, outside any bracket, string or regex; -1 when it runs past the limit
+function statementEnd(body) {
+  const token = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|(?<=[=(,:?&|!] ?)\/(?![*/])(?:[^\\/[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/|\s+|\S/g;
+  const joins = /[=,.?:&|+*/<>-]$/;
+  const continues = /^(?!\+\+|--)[=,.?:&|+*/-]/;
+  const text = body.slice(0, BRACE_LIMIT);
+  let depth = 0;
+  let last = "";
+  for(const m of text.matchAll(token)) {
+    const part = m[0];
+    const next = text.slice(m.index + part.length, m.index + part.length + 2);
+    if(depth === 0 && (part === ";" || (part.includes("\n") && /^\s/.test(part) && !joins.test(last) && !continues.test(next)))) {
+      return m.index + part.length;
+    }
+
+    if("([{".includes(part)) {
+      depth++;
+    }
+
+    if(")]}".includes(part) && --depth < 0) {
+      return m.index;
+    }
+
+    last = part.trim() || last;
+  }
+
+  return text.length < body.length ? -1 : body.length;
+}
+
+// { const next = !open; setOpen(next); } does its work after the declaration. A body that
+// holds nothing else is named by the declared value.
+function afterDeclaration(body) {
+  // the = of a default in { id = 1 } or of an arrow type is not the assignment
+  const head = /^(?:const|let|var|final|val)\s(?:\{(?:[^{}]|\{[^{}]*\})*\}|\[[^[\]]*\]|=>|[^=;{[])*=\s*/.exec(body);
+  if(!head) {
+    return body;
+  }
+
+  const end = statementEnd(body);
+  if(end === -1) {
+    return "";
+  }
+
+  const rest = body.slice(end).trimStart();
+
+  return /^[\s;]*(?:[})]|$)/.test(rest) ? body.slice(head[0].length, end) : rest;
 }
 
 function valueAfter(code, at) {
@@ -220,7 +291,7 @@ function jsMarkup(code, allowJsx) {
         const m = tag.exec(code);
         const before = comments.size ? beforeComments(i, /\s/) : i;
         const tail = code.slice(Math.max(0, before - 64), before);
-        const canStart = frame.kind === "text" || jsxCanStart(code, before) ||
+        const canStart = frame.kind === "text" || jsxCanStart(code, before, comments) ||
           /(?:[;\n]\s*|\bexport\s+default\s*)$/.test(tail) ||
           (before !== i && code.slice(before, i).includes("\n"));
         if (m && canStart && !(frame.kind === "code" && (m[1] || m[3] ||
@@ -280,6 +351,10 @@ function jsMarkup(code, allowJsx) {
   parts.push(code.slice(start));
   return { tags, ends, opaque, source: parts.join("") };
 }
+
+// `disabled ? undefined : save` wires save, so the flag and an empty first branch are read past.
+// An arrow or an assignment before the `?` means the ternary belongs to the handler's own work.
+const FLAG = /^(?:[^;{}?,()[\]=!<>]|\([^()]*\)|\[[^[\]]*\]|(?:={2,3}|[!<>]={1,2})(?!=)|[!<>](?!=)|\?[.?])+\?(?![.?:])\s*(?:(?:undefined|null)\s*:\s*)?/;
 
 // valueAfter stops at a Dart closure's parameter list, so read past it here (issue #1355)
 function closureBody(code, at) {
@@ -385,9 +460,9 @@ function objectLinkValue(value) {
     if (/^(?:\.\.\.|(?:(?:get|set|async)\s+|(?:async\s*)?\*\s*)?\[)/.test(entry)) {
       destinations.clear();
     } else {
-      const key = /^(?:(?:get|set|async)\s+|(?:async\s*)?\*\s*)?(?:(name|path|pathname)|"(name|path|pathname)"|'(name|path|pathname)')(?=\s*(?:[:(]|$))/.exec(entry);
+      const key = /^(?:(?:get|set|async)\s+|(?:async\s*)?\*\s*)?(?:(name|path|pathname|to)|"(name|path|pathname|to)"|'(name|path|pathname|to)')(?=\s*(?:[:(]|$))/.exec(entry);
       if (!key) return;
-      const literal = /^\s*:\s*(["'`])([^"'\x60\s{}\\]+)\1\s*$/.exec(entry.slice(key[0].length));
+      const literal = /^\s*:\s*(["'`])([^"'\x60\s{}\\]+)\1(?:\s+(?:as|satisfies)\s+[\w$.]+(?:<\s*(?:[\w$.]+|"[^"\n]*"|'[^'\n]*')\s*>)?)?\s*$/.exec(entry.slice(key[0].length));
       destinations.set(key[1] ?? key[2] ?? key[3], literal?.[2] ?? null);
     }
   };
@@ -507,8 +582,24 @@ function extract(text, file) {
     }
   };
 
-  each(/(?<![\w:-])(?:href|to|routerLink|:href|:to|v-bind:href|v-bind:to)\s*=\s*(?:(["'`])([^"'`\s{}]+)\1|\{\s*(["'`])([^"'`\s{}]+)\3(?!\s*[+.]))/, (m) => add("link", m[2] ?? m[4], m.index));
+  // In JavaScript, confirm href candidates against the JSX attribute walk below.
+  const jsxHrefs = new Map();
+  const addHref = (m, url) => {
+    if (stack === "js" && m[0].startsWith("href")) jsxHrefs.set(m.index, url);
+    else add("link", url, m.index);
+  };
+  each(/(?<![\w:-])(?:href|to|routerLink|:href|:to|v-bind:href|v-bind:to)\s*=\s*(?:(["'`])([^"'`\s{}]+)\1|\{\s*(["'`])([^"'`\s{}]+)\3(?!\s*[+.]))/, (m) => addHref(m, m[2] ?? m[4]));
   each(/(?<![\w:-])(?:(?:v-bind:|:)(?:href|to)|\[(?:attr\.)?href\])\s*=\s*(?:"\s*'([^'\s{}]+)'\s*"|'\s*"([^"\s{}]+)"\s*')/, (m) => add("link", m[1] ?? m[2], m.index));
+  // a phone number or a file name can hold a space: href="tel:+1 555 123 4567", href="/My CV.pdf"
+  if (stack === "js" || stack === "web") {
+    each(/(?<![\w:.-])href\s*=\s*(?:"([^"`<>{}\n]+)"|'([^'`<>{}\n]+)'|\{\s*(?:"([^"`<>{}\n]+)"|'([^'`<>{}\n]+)')\s*\})/, (m) => {
+      const url = m[1] ?? m[2] ?? m[3] ?? m[4];
+      // '<a href="#' + id + '">' is put together from strings, so its value is not known
+      if(/\s/.test(url) && !/["']\s*[+.]|[+.]\s*["']/.test(url)) {
+        addHref(m, url);
+      }
+    });
+  }
   // htmx declares its request endpoint as an attribute (issue #1755): hx-get, hx-post, hx-put,
   // hx-patch and hx-delete. The attribute names the URL exactly as href or action does.
   // #1767: htmx reads the data- prefixed form too (data-hx-post), which keeps the markup valid HTML;
@@ -536,11 +627,6 @@ function extract(text, file) {
   each(/(?<![\w$.])(?:window\.)?history\s*\.\s*(?:pushState|replaceState)\s*\([^,()]+,[^,()]+,\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => add("link", m[1], m.index));
   each(/(?<![\w$.])window\s*\.\s*open\s*\(\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => add("link", m[1], m.index));
   const linkExpressions = [];
-  each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace)\s*\(\s*\{\s*(?:path|pathname|name)\s*:\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => {
-    linkExpressions.push([m.index, m.index + m[0].length]);
-    add("link", m[1], m.index);
-  });
-
   if (stack === "js" && code.includes("redirectTo")) angularRedirects(code, file, add);
 
   // SvelteKit's goto, only where it comes from $app/navigation
@@ -619,11 +705,13 @@ function extract(text, file) {
   const handlerAttr = new RegExp(String.raw`(?<![\w.:-])(${stack === "web" ? `${handlerNames}|on[a-z]{4,}` : handlerNames})\s*=\s*`);
   if (stack === "js" || stack === "web") each(handlerAttr, (m) => {
     const value = valueAfter(code, m.index + m[0].length);
-    const name = value == null ? null : callee(value);
-    if (name) add("handler", `${m[1]} ${name}`, m.index);
+    const name = value == null ? null : callee(value.trim().replace(FLAG, ""));
+    if (name && !/^(?:undefined|null)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
   });
   if (stack === "swift" || stack === "kotlin" || stack === "dart") {
-    const handler = (label, at, index) => {
+    const handler = (label, start, index) => {
+      const flag = stack === "dart" && FLAG.exec(code.slice(start, start + 200));
+      const at = flag ? start + flag[0].length : start;
       const value = closureBody(code, at) ?? valueAfter(code, at);
       const name = value == null ? null : callee(value.replace(/^\(\)\s*(?:=>|\{)?\s*/, ""));
       if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${label} ${name}`, index);
@@ -806,6 +894,19 @@ function extract(text, file) {
     }
     return lo > 0 && at < js.opaque[lo - 1][1];
   };
+  if (js) {
+    each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace|navigate)\s*\(\s*\{/, (m) => {
+      if (inJsOpaque(m.index)) return;
+      const from = m.index + m[0].length - 1;
+      const end = js.ends.get(from);
+      if (end !== undefined) readLinkExpression(from, end + 1, m.index);
+    });
+  } else {
+    each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace)\s*\(\s*\{\s*(?:path|pathname|name)\s*:\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => {
+      linkExpressions.push([m.index, m.index + m[0].length]);
+      add("link", m[1], m.index);
+    });
+  }
   if (stack === "web" || stack === "js") {
     // no prototype, so `constructor=x` or `toString=x` is not read as a kind
     const kinds = Object.assign(Object.create(null), { href: "link", action: "link", formaction: "link", id: "id" });
@@ -845,6 +946,7 @@ function extract(text, file) {
         if (markup[j] !== "=") continue;
         j++;
         while (j < markup.length && /\s/.test(markup[j])) j++;
+        if (name === "href" && jsxHrefs.has(nameStart)) add("link", jsxHrefs.get(nameStart), nameStart);
         const q = markup[j];
         const boundLink = /^(?:v-bind:|:)(?:href|to)$/.test(name);
         if (q === '"' || q === "'" || q === "`") {
