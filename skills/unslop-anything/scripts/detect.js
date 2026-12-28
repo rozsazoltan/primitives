@@ -8972,7 +8972,7 @@ const rules = [
       // `transition: all 0ms ease 200ms`) snaps without animating, like a 0s
       // animation in reduced-motion; bare `transition: all` and longhand
       // `transition-property: all` still report.
-      const re = /(?<![\w-])(?:tw-)?transition-all(?![\w-])|(?<![\w-])(?:tw-)?transition-\[(?=[^\]\s"'`]{1,500}\])(?=[^\]\s"'`]{0,500}?(?<![^,\[])_?all_?(?=[,\]]))[^\]\s"'`]{1,500}\]|(?<![\w$-])(?:-(?:webkit|moz|ms|o)-)?(["']?)transition(?:-property|Property)?\1\s*(?:=\s*(?:\{\s*)?["'`]|:\s*["'`]?)[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w$-])(?:-(?:webkit|moz|ms|o)-)?(["']?)transition\2\s*(?:=\s*(?:\{\s*)?["'`]|:\s*["'`]?)\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)|\btransitions\s*\.\s*create\s*\(\s*(?:\)|(["'`])all\3(?=\s*[,)])|\[(?:[^\]]{0,500}?,)?\s*(["'`])all\4(?=\s*[,\]])[^\]]{0,500}?\](?=\s*[,)]))/,
+      const re = /(?<![\w-])(?:tw-)?transition-all(?![\w-])|(?<![\w-])(?:tw-)?transition-\[(?=[^\]\s"'`]{1,500}\])(?=[^\]\s"'`]{0,500}?(?<![^,\[])_?all_?(?=[,\]]))[^\]\s"'`]{1,500}\]|(?<![\w$-])(?:-(?:webkit|moz|ms|o)-)?(["']?)transition(?:-property|Property)?\1\s*(?:=\s*(?:\{\s*)?["'`]|:\s*["'`]?)[^;{}"'`<>]{0,1000}?(?<![\w-])all(?![\w-])|(?<![\w$-])(?:-(?:webkit|moz|ms|o)-)?(["']?)transition\2\s*:\s*["'`]?\s*(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)\s+)*\d*\.?\d+m?s\b(?:\s+(?:(?:ease(?:-in-out|-in|-out)?|linear(?:\([^)]*\))?|step-start|step-end|(?:cubic-bezier|steps)\([^)]*\)|allow-discrete|normal)|\d*\.?\d+m?s\b))*\s*(?=[,;}"'`\n]|$)|\btransitions\s*\.\s*create\s*\(\s*(?:\)|(["'`])all\3(?=\s*[,)])|\[(?:[^\]]{0,500}?,)?\s*(["'`])all\4(?=\s*[,\]])[^\]]{0,500}?\](?=\s*[,)]))/,
         shorthandHead = /^(?:-(?:webkit|moz|ms|o)-)?(["']?)transition\1\s*(?:=\s*(\{\s*)?(["'`])|:\s*(["'`])?)/,
         timingWord = /^(?:ease(?:-in-out|-in|-out)?|linear|step-start|step-end|cubic-bezier|steps|allow-discrete|normal)$/i,
         dynamicWord = /^(?:var|calc|min|max|clamp|env)$/i,
@@ -9025,7 +9025,7 @@ const rules = [
           const namesAll = /(?<![\w-])all(?![\w-])/i.test(flat);
           const tokens = flat.trim().split(/\s+/).filter(Boolean);
           const dynamic = /\b(?:var|calc|min|max|clamp|env)\s*\(/i.test(layer);
-          const firstTime = tokens.find((t) => timeToken.test(t));
+          const firstTime = tokens.find((t) => !timingWord.test(t) && !/^all$/i.test(t));
           const zero = firstTime !== undefined && zeroTime.test(firstTime);
           const omittedProp = tokens.length > 0 && tokens.every((t) => timingWord.test(t) || timeToken.test(t) || dynamicWord.test(t));
           if (namesAll) {

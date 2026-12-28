@@ -60,9 +60,36 @@ function withoutParens(body) {
   return inner;
 }
 
+// the conditions before the last && of a handler, canEdit && save(); a condition stays on one line
+const GUARD = /^(?:(?:"[^"\n]*"|'[^'\n]*'|[^\n;{}?,()[\]=!<>&|"'`]|\([^()\n]*\)|\[[^[\]\n]*\]|\?\.|[=!<>]=+(?!=)|[!<>](?!=))+?(?:\n\s*)?&&\s*(?!\s))+(?=[A-Za-z_$(])/;
+
+// setTimeout(() => save(), 100) and startTransition(async () => { await save() }) only say when it runs
+function deferredWork(body) {
+  const lead = /^(?:(?:React|ReactDOM|window)\s*\.\s*)?(?:startTransition|flushSync|setTimeout|requestAnimationFrame|queueMicrotask)\s*(\(\s*(?:async\s*)?(?:\(\s*(?:[A-Za-z_$][\w$]*\s*)?\)|[A-Za-z_$][\w$]*)\s*=>\s*\{?\s*)(?=[A-Za-z_$])/.exec(body);
+  if(!lead) {
+    return body;
+  }
+
+  const end = closeParen(body, lead[0].length - lead[1].length);
+  if(end === -1) {
+    return body.slice(lead[0].length);
+  }
+
+  // without the closing parenthesis and the delay before it
+  const work = body.slice(lead[0].length, end - 1);
+  if(lead[1].includes("{")) {
+    return work.slice(0, work.lastIndexOf("}"));
+  }
+
+  return work.replace(/,\s*[\w$.]+(?:\([^()]*\))?$/, "");
+}
+
 function callee(expression) {
   let body = expression
     .trim()
+    // ref.current!.focus() and (ref.current as HTMLInputElement).focus() both call ref.current.focus()
+    .replace(/([\w$\])])!(?=\.)/g, "$1")
+    .replace(/(?<![\w$)\]]|[^=]>)\(\s*([\w$.?]+)(?:\s+as\s+[\w$.]+(?:<[^<>()]*>|\[\])?)+\s*\)(?=\s*\??\.)/g, "$1")
     .replace(/^async\s+/, "")
     // a typed arrow, (): void => goBack(), is read past its return type
     .replace(/^(?:\([^()]*\)(?:\s*:[^=(){}]+(?==>))?|[A-Za-z_$][\w$]*)\s*=>\s*\{?\s*/, "")
@@ -71,14 +98,15 @@ function callee(expression) {
   // #1626: a leading e.preventDefault(); or event.stopPropagation(); on the handler's own
   // parameter is not the work the handler does, so name the call after it. Alone, it is still named.
   const param = /^(?:async\s+)?(?:function\s*\w*\s*)?\(\s*([A-Za-z_$][\w$]*)|^(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>/.exec(expression.trim());
-  const event = param && (param[1] || param[2]);
+  // an inline handler declares no parameter: it has event in HTML, $event in Vue and Angular
+  const event = param ? param[1] || param[2] : /^(?:\$event|event)\b|$/.exec(body)[0];
   if (event && event !== "function") {
-    const cancel = new RegExp(`^${event.replace(/\$/g, "\\$")}\\??\\.(?:preventDefault|stopPropagation)(?:\\?\\.)?\\s*\\(\\s*\\)\\s*(?:;\\s*|\\n\\s*)(?=[^\\s}])`);
+    const cancel = new RegExp(`^${event.replace(/\$/g, "\\$")}\\??\\.(?:preventDefault|stopPropagation)(?:\\?\\.)?\\s*\\(\\s*\\)(?:\\s*;[\\s;]*|[^\\S\\n]*\\n\\s*)(?=[^\\s};/])`);
     for (let lead; (lead = cancel.exec(body)); ) {
       body = body.slice(lead[0].length);
     }
   }
-  body = withoutParens(body);
+  body = pastCondition(withoutParens(body));
   // #1556: a Swift handler wraps its call in try/await and often a Task,
   // so strip those prefixes to reach the call itself
   for(let prev = ""; prev !== body; ) {
@@ -87,24 +115,100 @@ function callee(expression) {
     body = body
       // a try block, or Swift's do block, names the call inside it
       .replace(/^(?:try|do)\s*\{\s*/, "")
-      .replace(/^(?:(?:await|return|void|try)\s+|try[?!]\s*)+/, "")
-      .replace(/^Task(?:\.detached)?\s*(?:\([^()]*\))?\s*\{\s*/, "");
+      .replace(/^(?:(?:await|return|void|try)\s+|try[?!]\s*|_\s*=(?!=)\s*)+/, "")
+      .replace(/^Task(?:\.detached)?\s*(?:\([^()]*\))?\s*\{\s*/, "")
+      // [weak self] in and @MainActor in open the closure
+      .replace(/^(?:@[A-Z]\w*\s+|\[[\w\s,=.]*\]\s*)+(?:\(\s*\)\s*)?in\s+/, "");
+    body = pastSwiftCondition(body);
+    body = deferredWork(body);
   }
+  // switch (e.key) { case "Enter": save(); } is named by the work of its first case
+  const inCase = body.replace(/^switch\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\{\s*(?:(?:case(?![\w$])(?:[^:;{}"'\n]|"[^"\n]*"|'[^'\n]*')*|default\s*):\s*)+(?:\{\s*)?(?=[A-Za-z_$])/, "");
+  if(inCase !== body) {
+    body = afterDeclaration(inCase).replace(/^(?:await|return|void)\s+/, "");
+  }
+
   // #1555: a conditional body names the call inside it, not the if: { if (enabled) { vm.open() } }
-  while (/^if\s*\(/.test(body)) {
+  // so does a loop: for (const id of ids) { remove(id) }, but not while (queue.pop()) {}
+  while (/^(?:if|(?:while|for(?:\s+await)?)(?!\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*(?:;|\{\s*\})))\s*\(/.test(body)) {
     const end = closeParen(body, body.indexOf("("));
     if (end === -1) break;
-    body = body.slice(end).replace(/^\s*(?:\{\s*)?/, "").replace(/^return(?:@[A-Za-z_$][\w$]*)?\s*(?:;|\r?\n)\s*/, "").replace(/^(?:await|return|void)\s+/, "");
-    body = afterDeclaration(body);
+    body = body.slice(end).replace(/^\s*(?:\{\s*)?/, "")
+      // if (busy) { return; } save(); goes on after the block, or in its else
+      .replace(/^(?:continue|return(?:@[A-Za-z_$][\w$]*)?(?:\s+(?:null|undefined|true|false))?)[ \t]*(?:;|\r?\n|(?=\}))\s*(?:\}\s*)?(?:else\b\s*\{?\s*)?(?=[!A-Za-z_$(])/, "")
+      // nothing follows the early return
+      .replace(/^return\s*;[\s;}]*$/, "");
+    for(let prev = ""; prev !== body; ) {
+      prev = body;
+      body = afterDeclaration(body.replace(/^(?:try\s*\{\s*)?(?:(?:await|return|void)\s+)?/, ""));
+    }
   }
+  // Flutter: setState(() { _open = true; }) and unawaited(save()) only say how the work runs
+  body = body.replace(/^(?:unawaited\s*\([\s(]*|setState\s*\(\s*\(\s*\)\s*(?:\{|=>)\s*(?=(?!if\b)[\w$.]+\s*(?:=(?!=)|\(|\+\+|--)))+/, "");
+  // canEdit && save() names save, as the body of an if does
+  const guard = GUARD.exec(body.slice(0, 500))?.[0] ?? "";
+  const guarded = withoutParens(body.slice(guard.length)).replace(/^(?:(?:await|return|void)\s+)+/, "");
+  // save() && ready does its work first
+  if(!guard.includes("(") || /^[\w$.?]+\s*\(/.test(guarded)) {
+    body = guarded;
+  }
+
+  // Navigator.of(context).pop() and ref.read(cart.notifier).clear() end in the method that does the work
+  const lookup = /^((?:[A-Za-z_$][\w$]*\.)+(?:of|read))\s*(?:<[^<>()]*>\s*)?\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*[?!]?\.\s*([A-Za-z_$][\w$]*)/.exec(body.slice(0, 500));
+  if(lookup) {
+    return `${lookup[1]}.${lookup[2]}`;
+  }
+
   // #1412: a Kotlin method reference keeps its method, vm::save and ::logOut
   const ref = /^((?:[A-Za-z_$][\w$.]*)?::[A-Za-z_$][\w$]*)/.exec(body);
   if(ref) {
     return ref[1];
   }
 
-  const m = /^[!]?\s*([A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)*)/.exec(body);
+  const m = /^[!]?\s*([A-Za-z_$][\w$]*(?:\??\.#?[A-Za-z_$][\w$]*)*)/.exec(body) ??
+    /(?<![\w$.])((?:(?:React|ReactDOM|window)\.)?(?:for|while|switch|startTransition|flushSync|setTimeout|requestAnimationFrame|queueMicrotask|withAnimation|DispatchQueue\.main\.async|unawaited))\s*[({]/.exec(expression);
   return m ? m[1].replace(/\?\./g, ".") : null;
+}
+
+// Swift writes conditions without parentheses: if editing { save() } and guard ok else { return }.
+// A guard, or an if that only returns, is read past; any other if is read into.
+const SWIFT_TEST = String.raw`(?:[^(){}\n;\`]|,[ \t]*\n|\((?:[^(){}]|\([^(){}]*\))*\))+`;
+const SWIFT_EXIT = new RegExp(String.raw`^(?:guard\s${SWIFT_TEST}(?:\n\s*)?\belse\s*\{[^{}]*\}|if\s(?!\s*\()${SWIFT_TEST}\{\s*return\s*\}(?:\s*else\b\s*\{?)?)[\s;]*(?=[A-Za-z_#])`);
+
+// the body of a Swift if; its conditions can span lines and hold closures in parentheses
+function insideSwiftIf(body) {
+  if(!/^if\s(?!\s*\()/.test(body)) {
+    return body;
+  }
+
+  let depth = 0;
+  for(const m of body.slice(0, BRACE_LIMIT).matchAll(/"(?:[^"\\\n]|\\.)*"|[()[\]{};]/g)) {
+    if(m[0] === ";") {
+      break;
+    }
+
+    if(m[0] === "{" && depth === 0) {
+      const inner = body.slice(m.index + 1).trimStart().replace(/^return\s*\}(?:\s*else\b\s*\{?)?[\s;]*(?=[A-Za-z_#])/, "");
+      return /^[A-Za-z_#]/.test(inner) ? inner : body;
+    }
+
+    depth += "([{".includes(m[0]) ? 1 : 0;
+    depth -= ")]}".includes(m[0]) ? 1 : 0;
+  }
+
+  return body;
+}
+
+function pastSwiftCondition(body) {
+  for(let prev = ""; prev !== body; ) {
+    prev = body;
+    // withAnimation { open = true } and DispatchQueue.main.async { ... } only say how the work runs
+    body = body.replace(/^(?:withAnimation|DispatchQueue\.main\.async)\s*(?:\((?:[^()]|\([^()]*\))*\)\s*)?\{\s*(?=[A-Za-z_])/, "");
+    // a #if for one platform sits on a line of its own
+    body = body.replace(/^#(?:if|elseif|else)\b[^\n]*\n\s*/, "").replace(SWIFT_EXIT, "");
+  }
+
+  return insideSwiftIf(body);
 }
 
 // index just past the statement at the start of `body`: a `;`, or a line end that does not
@@ -141,9 +245,10 @@ function statementEnd(body) {
 // holds nothing else is named by the declared value.
 function afterDeclaration(body) {
   // the = of a default in { id = 1 } or of an arrow type is not the assignment
-  const head = /^(?:const|let|var|final|val)\s(?:\{(?:[^{}]|\{[^{}]*\})*\}|\[[^[\]]*\]|=>|[^=;{[])*=\s*/.exec(body);
+  const head = /^(?:const|let|var|final|val)\s(?:\{(?:[^{}]|\{[^{}]*\})*\}|\[[^[\]]*\]|=>|[^=;{[])*=\s*/.exec(body.slice(0, BRACE_LIMIT));
   if(!head) {
-    return body;
+    // let status: Status is filled in by the work that follows
+    return body.replace(/^(?:let|var)\s+[A-Za-z_$][\w$]*[ \t]*(?::(?:[^=;\n{}]|\{[^{}]*\})+)?(?:;|\r?\n)\s*/, "");
   }
 
   const end = statementEnd(body);
@@ -171,6 +276,48 @@ function valueAfter(code, at) {
   }
   const bare = /^\s*((?:[A-Za-z_$][\w$.]*)?::[A-Za-z_$][\w$]*|[A-Za-z_$][\w$.]*)/.exec(rest);
   return bare ? bare[1] : null;
+}
+
+// const onSubmit = async (values) => { ... } and useCallback((id) => { ... }, []) are named by their body
+function declaredBody(code, at) {
+  const open = /^\s*(?:(?:React\s*\.\s*)?use(?:NonReactive)?Callback\s*(?:<(?:[^<>()]|=>|\([^()]*\)|<[^<>()]*>){0,200}>\s*)?\(\s*(?:async\b\s*)?|async\b\s*)(?:function\b\s*[\w$]*\s*)?(?=\(|[A-Za-z_$][\w$]*\s*=>)/.exec(code.slice(at, at + 400));
+  if(!open) {
+    return null;
+  }
+
+  const from = at + open[0].length;
+  const end = code[from] === "(" ? closeParen(code, from) : from + /^[\w$]+/.exec(code.slice(from, from + 200))[0].length;
+  const head = end === -1 ? null : /^\s*(?::(?:[^=;{}]|\{[^{}]*\}(?=\s*[>|&,\]=]))*?)?(?:=>\s*|(?=\{(?![^{}]*\}\s*[>|&,\]=])))/.exec(code.slice(end, end + 300));
+  if(!head) {
+    return null;
+  }
+
+  const start = end + head[0].length;
+  // callee reads past an e.preventDefault() of the handler's own parameter
+  const param = /^\(?\s*([A-Za-z_$][\w$]*)/.exec(code.slice(from, from + 200));
+  const arrow = param ? `(${param[1]}) => ` : "";
+  if(code[start] !== "{") {
+    return arrow + code.slice(start, start + 200);
+  }
+
+  const body = valueAfter(code, start) ?? code.slice(start + 1, start + BRACE_LIMIT);
+
+  // 'worklet' and "use server" only say where it runs
+  return arrow + body.replace(/^\s*(["'])(?:worklet|use \w+)\1[\s;]*/, "");
+}
+
+// Lit binds an event to a template expression, @click=${this.save} or @click="${this.save}"
+function pastTemplateSign(code, at) {
+  const sign = /^["']?\$(?=\{)/.exec(code.slice(at, at + 3));
+
+  return sign ? at + sign[0].length : at;
+}
+
+// comments stay inside a template, and nothing is how Lit leaves an attribute out
+function litValue(code, at) {
+  return valueAfter(code, at)
+    ?.replace(/^(?:\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/))+/, "")
+    .replace(/(?<![\w$.])nothing(?![\w$.(])/g, "undefined");
 }
 
 // #1560: Pair braces once so unclosed Button actions do not rescan each other.
@@ -356,6 +503,27 @@ function jsMarkup(code, allowJsx) {
 // An arrow or an assignment before the `?` means the ternary belongs to the handler's own work.
 const FLAG = /^(?:[^;{}?,()[\]=!<>]|\([^()]*\)|\[[^[\]]*\]|(?:={2,3}|[!<>]={1,2})(?!=)|[!<>](?!=)|\?[.?])+\?(?![.?:])\s*(?:(?:undefined|null)\s*:\s*)?/;
 
+// open ? close() : show() names close. A line end inside the condition starts another statement.
+function pastCondition(body) {
+  const flag = FLAG.exec(body.slice(0, 500))?.[0].trimEnd();
+  if(!flag || /\n\s*[^\s?]/.test(flag)) {
+    return body;
+  }
+
+  const branch = body.slice(flag.length).trimStart();
+  // a ? inside a string, or Swift's optional call save?()
+  if((flag.match(/["'`]/g) ?? []).length % 2 || (/[\w$)\]]\?$/.test(flag) && branch.startsWith("("))) {
+    return body;
+  }
+
+  const work = branch.replace(/^\(\s*/, "");
+  if(/^(?:const|final|late|let|va[lr])\s|\b(?:as|try)\?$/.test(flag) || !/^(?!(?:true|false|nil|new|void 0)\b)[!A-Za-z_$]/.test(work)) {
+    return body;
+  }
+
+  return work;
+}
+
 // valueAfter stops at a Dart closure's parameter list, so read past it here (issue #1355)
 function closureBody(code, at) {
   const head = /^\([^()]*\)\s*(?:async\s*)?(?:=>|\{)\s*/.exec(code.slice(at, at + 200));
@@ -364,6 +532,27 @@ function closureBody(code, at) {
   }
 
   return code.slice(at + head[0].length, at + 200);
+}
+
+// index past the type arguments of a tag, <Form.Item<FieldType> name="user">, or `at` without any
+function afterTypeArguments(code, at) {
+  if(code[at] !== "<") {
+    return at;
+  }
+
+  let depth = 0;
+  // the > of an arrow type or inside a string type closes nothing
+  for(const m of code.slice(at, at + 500).matchAll(/"[^"\n]*"|'[^'\n]*'|=>|[<>]/g)) {
+    if(m[0] === "<") {
+      depth++;
+    }
+
+    if(m[0] === ">" && --depth === 0) {
+      return at + m.index + 1;
+    }
+  }
+
+  return at;
 }
 
 function routeTagProps(code, from, prop = "path", ends) {
@@ -553,6 +742,9 @@ function angularRedirects(code, file, add) {
   }
 }
 
+// the parameters of a Kotlin lambda: { checked -> vm.set(checked) }, { view, on: Boolean -> ... }
+const KOTLIN_PARAMS = /^\s*(?:[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?(?:,\s*[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?)*)?->/;
+
 function extract(text, file) {
   const stack = stackForFile(file);
   if (!stack) return [];
@@ -600,6 +792,10 @@ function extract(text, file) {
       }
     });
   }
+  // Laravel names the page: href="{{ route('home') }}", :href="route('home')", action="{{ url('/login') }}"
+  if(/\.blade\.php$/i.test(file)) {
+    each(/(?<![\w:-]):?(?:href|action)\s*=\s*["']\s*(?:\{\{\s*)?(route|url)\s*\(\s*(["'])([^"'\n]+)\2\s*[,)](?:\s*\}\}([^"'\s{}]+))?/, (m) => add("link", `${m[1]}('${m[3]}')${m[4] ?? ""}`, m.index));
+  }
   // htmx declares its request endpoint as an attribute (issue #1755): hx-get, hx-post, hx-put,
   // hx-patch and hx-delete. The attribute names the URL exactly as href or action does.
   // #1767: htmx reads the data- prefixed form too (data-hx-post), which keeps the markup valid HTML;
@@ -624,6 +820,10 @@ function extract(text, file) {
   each(/(?<![\w$.])NextResponse\s*\.\s*(?:redirect|rewrite)\s*\(\s*new\s+URL\s*\(\s*["'`](\/[^"'`\s]*)["'`](?=\s*[,)])/, (m) => add("link", m[1], m.index));
   each(/(?<![\w$.])(?:window\.)?location\s*\.\s*(?:assign|replace)\s*\(\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => add("link", m[1], m.index));
   each(/(?<![\w$.])(?:window\.)?location\s*=(?!=)\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => add("link", m[1], m.index));
+  // in markup the href pattern above already reads it; in a script that one only counts on a JSX tag
+  if(stack === "js") {
+    each(/(?<![\w$.]|\.\s+)(?:(?:window|document|globalThis)\s*\.\s*)?location\s*\.\s*href\s*=(?!=)\s*(["'`])([^"'`\s]+)\1(?!\s*[+.])/, (m) => add("link", m[2], m.index));
+  }
   each(/(?<![\w$.])(?:window\.)?history\s*\.\s*(?:pushState|replaceState)\s*\([^,()]+,[^,()]+,\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => add("link", m[1], m.index));
   each(/(?<![\w$.])window\s*\.\s*open\s*\(\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => add("link", m[1], m.index));
   const linkExpressions = [];
@@ -663,6 +863,8 @@ function extract(text, file) {
       const route = args && (args[1] ?? args[2] ?? args[3] ?? args[4]);
       if (route) add("link", route, m.index);
     });
+    // url_launcher opens a page with launchUrl(Uri.parse('https://...')) or launchUrlString('https://...')
+    each(/(?<![\w$])(?:launchUrl\s*\(\s*Uri\s*\.\s*parse|launchUrlString)\s*\(\s*(?:"([^"\s$\\]+)"|'([^'\s$\\]+)')(?=\s*[,)](?!\s*\.))/, (m) => add("link", m[1] ?? m[2], m.index));
     // #1769: GetX navigates by route name with Get.toNamed, offNamed, offAllNamed and offAndToNamed;
     // Get.to(SettingsPage()) takes a widget and names no route. Another object's Get (x.Get, x. Get) is not
     // GetX's; the string must be the whole argument ('/a' '/b' is one concatenated path) and a `$`
@@ -675,36 +877,68 @@ function extract(text, file) {
   // Mantine's named PasswordInput, NumberInput and MultiSelect are fields too (issue #1798).
   let fieldUnclosed = false;
   let fieldEnd = -1;
-  each(/<(?:(?:input|select|textarea|Input|Select|Textarea|TextField|TextInput|Checkbox|CheckboxGroup|Radio|RadioGroup|Switch)\b|(?:PasswordInput|NumberInput|MultiSelect)\b(?!-|\s*\.)|(?:FormField|Controller|Field|FastField|Form\.Item|Form\.Control|Form\.Select|Form\.Check|a-form-item)\b(?![.-]))/, (m) => {
+  each(/<(?:(?:input|select|textarea|Input|Select|Textarea|TextField|TextInput|Checkbox|CheckboxGroup|Radio|RadioGroup|Switch)\b|(?:PasswordInput|NumberInput|MultiSelect)\b(?!-|\s*\.)|(?:FormField|Controller|Field|FastField|[a-z]\w*\.(?:App)?Field|Form\.Item|Form\.Control|Form\.Select|Form\.Check|a-form-item)\b(?![.-]))/, (m) => {
     if(fieldUnclosed || m.index < fieldEnd) return;
 
-    const tag = routeTagProps(code, m.index + m[0].length, "name");
+    const tag = routeTagProps(code, afterTypeArguments(code, m.index + m[0].length), "name");
     if(!tag) {
       fieldUnclosed = true;
       return;
     }
 
-    fieldEnd = tag.end;
+    // a TanStack field draws its input in the children prop, so the tags in it are read too
+    if(!/^<[a-z]\w*\./.test(m[0])) {
+      fieldEnd = tag.end;
+    }
+
     const f = /(?:^|\s)(?:(?:v-bind:|:)?name|\[(?:attr\.)?name\])\s*=\s*(?:\{?\s*["'`]([^"'`]+)["'`]|"\s*'([^']+)'\s*"|'\s*"([^"]+)"\s*')/.exec(tag.top);
     if(f) add("field", f[1] ?? f[2] ?? f[3], m.index);
   });
   each(/(?<![\w-])(?:formControlName|v-model(?::[\w-]+)?(?:\.[\w]+)*|\[\(ngModel\)\]|bind:value|bind:checked|bind:group)\s*=\s*\{?\s*["'`]?([\w$.[\]]+)/, (m) => add("field", m[1], m.index));
   each(/(?<![\w-])\[formControlName\]\s*=\s*(?:"\s*'([^'\s{}]+)'\s*"|'\s*"([^"\s{}]+)"\s*')/, (m) => add("field", m[1] ?? m[2], m.index));
-  each(/\bregister\(\s*["'`]([^"'`]+)["'`](?=\s*[,)])/, (m) => add("field", m[1], m.index));
+  // Livewire's wire:model.live="email" and Alpine's x-model="open" bind a field the same way
+  if(stack === "web") {
+    each(/(?<![\w:.-])(?:wire:model|x-model)(?:\.[\w-]+)*\s*=\s*(?:(["'])\s*([A-Za-z_$](?:[\w$.[\]]|\['[^'"\s]*'\])*)\s*\1|([A-Za-z_$][\w$.[\]]*)(?=[\s>/]))/, (m) => add("field", m[2] ?? m[3], m.index));
+  }
+  // a standalone control has no name, so the bound expression is what must stay
+  each(/(?<![\w-])\[formControl\]\s*=\s*(?:"([^"]+)"|'([^']+)')/, (m) => add("field", m[1] ?? m[2], m.index));
+  // the name can be cast: register("email" as const)
+  each(/\bregister\(\s*["'`]([^"'`]+)["'`](?=\s*(?:as\s+[\w$.]+(?:<[^<>()]*>)?\s*)?[,)])/, (m) => add("field", m[1], m.index));
   // #1778: Mantine's form.getInputProps("email") and Formik's formik.getFieldProps("password") spread a field the same way,
   // and Formik's object form names it too: getFieldProps({ name: "terms", type: "checkbox" }). The string must be the
   // whole name, so a computed path ("users." + i) records nothing.
   each(/\b(?:getInputProps\s*\(|getFieldProps\s*\(\s*(?:\{\s*name\s*:\s*)?)\s*["'`]([^"'`]+)["'`](?=\s*[,)}])/, (m) => add("field", m[1], m.index));
+  // Laravel wraps its fields in components: <x-text-input name="email" />, <x-forms.select name="size">
+  if(/\.blade\.php$/i.test(file)) {
+    let unclosed = false;
+    let end = -1;
+    each(/<x-(?:[\w-]+(?:\.|::))*(?:[\w]+-)*(?:input|select|textarea|checkbox|radio|toggle)(?=[\s/>])/, (m) => {
+      if(m.index < end) {
+        return;
+      }
+
+      const tag = unclosed ? null : routeTagProps(code, m.index + m[0].length, "name");
+      unclosed = !tag;
+      end = tag?.end ?? end;
+      const name = tag && /(?:^|\s)name\s*=\s*(["'])([^"'{}$]+)\1/.exec(tag.top);
+      if(name) {
+        add("field", name[2], m.index);
+      }
+    });
+  }
   // VeeValidate's hook form of the same field: useField("email") (issue #1803).
   each(/\buseField\s*\(\s*["'`]([^"'`]+)["'`]\s*[,)]/, (m) => add("field", m[1], m.index));
 
   // #1628: Qwik's onClick$, Alpine's x-on:click and Livewire's wire:click, as detect's clickable-div reads them.
   // Livewire's own directives (wire:model, wire:key, wire:loading, ...) are not events.
   const wire = String.raw`wire:(?!(?:model|key|loading|target|navigate|ignore|dirty|offline|transition|stream|replace|confirm|show|text|cloak|current|ref|id)(?![\w-]))[a-z][\w.-]*`;
-  const handlerNames = String.raw`on[A-Z]\w*\$?|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|x-on:[a-z][\w.:-]*|${wire}|on:[a-z][\w|]*|\([a-z][\w.]*\)`;
+  // Phoenix sends phx-click="save" to its LiveView
+  const handlerNames = String.raw`phx-(?:click|click-away|submit|change|blur|focus|keydown|keyup|window-keydown|window-keyup)(?![\w-])|on[A-Z]\w*\$?|@[a-z][\w.:-]*|v-on:[a-z][\w.-]*|x-on:[a-z][\w.:-]*|${wire}|on:[a-z][\w|]*|\([a-z][\w.]*\)`;
   const handlerAttr = new RegExp(String.raw`(?<![\w.:-])(${stack === "web" ? `${handlerNames}|on[a-z]{4,}` : handlerNames})\s*=\s*`);
   if (stack === "js" || stack === "web") each(handlerAttr, (m) => {
-    const value = valueAfter(code, m.index + m[0].length);
+    const at = m.index + m[0].length;
+    const start = pastTemplateSign(code, at);
+    const value = start === at ? declaredBody(code, at) ?? valueAfter(code, at) : litValue(code, start);
     const name = value == null ? null : callee(value.trim().replace(FLAG, ""));
     if (name && !/^(?:undefined|null)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
   });
@@ -713,9 +947,15 @@ function extract(text, file) {
       const flag = stack === "dart" && FLAG.exec(code.slice(start, start + 200));
       const at = flag ? start + flag[0].length : start;
       const value = closureBody(code, at) ?? valueAfter(code, at);
-      const name = value == null ? null : callee(value.replace(/^\(\)\s*(?:=>|\{)?\s*/, ""));
+      // scope.launch { vm.save() } only says where the work runs
+      const work = stack === "kotlin" ? value?.replace(KOTLIN_PARAMS, "").replace(/^\s*\w*[sS]cope\s*\.\s*launch\s*(?:\([^()]*\)\s*)?\{\s*(?=[A-Za-z_])/, "") : value;
+      const name = work == null ? null : callee(work.replace(/^\(\)\s*(?:=>|\{)?\s*/, ""));
       if (name && !/^(?:true|false|null|nil)$/.test(name)) add("handler", `${label} ${name}`, index);
     };
+    // uriHandler.openUri("https://...") and Intent(Intent.ACTION_VIEW, Uri.parse("https://..."))
+    if(stack === "kotlin") {
+      each(/(?:\bopenUri\s*\(\s*(?:uri\s*=\s*)?|\bIntent\s*\(\s*(?:Intent\s*\.\s*)?ACTION_VIEW\s*,\s*(?:(?:android\.net\.)?Uri\s*\.\s*parse\s*\(\s*)?)"([^"\s$\\]+)"(?=\s*(?:\.\s*toUri\s*\(\s*\)\s*)?[,)])/, (m) => add("link", m[1], m.index));
+    }
     let parenUnclosed = -1;
     // #1433: Compose fields, switches and dialogs take onValueChange, onCheckedChange and onDismissRequest
     // #1557: Flutter's TextFormField and RefreshIndicator take onFieldSubmitted, onSaved and onRefresh
@@ -727,6 +967,11 @@ function extract(text, file) {
       // a method declaration after its return type or keyword, void onDismissed(int d) { ... } or
       // fun onClick(v: View) { ... }, is not a callback passed to a widget
       if (code[at] === "(" && !/[:=]/.test(m[0]) && /[\w$>?\]]\s+$/.test(code.slice(Math.max(0, m.index - 40), m.index))) return;
+      // import androidx.compose.ui.semantics.onClick, or { action in ... }: a name with no value after it
+      if(!/[:=]/.test(m[0]) && /[A-Za-z_]/.test(code[at])) {
+        return;
+      }
+
       if (m[1] === "clickable" || m[1] === "onLongClick") {
         // #1555: clickable is the Modifier call (Modifier.clickable { ... }), not a plain name like a Boolean parameter
         if (m[1] === "clickable" && !/\.\s*$/.test(code.slice(Math.max(0, m.index - 20), m.index))) return;
@@ -749,6 +994,10 @@ function extract(text, file) {
     // #1556: SwiftUI's .onSubmit and .refreshable are modifiers, so the dot
     // is required; a plain `let refreshable = ...` is not a handler
     if (stack === "swift") {
+      // Link("Docs", destination: URL(string: "https://...")!), openURL(URL(string: ...)!) and UIApplication's open
+      each(/\b(?:Link\s*\((?:[^()"]|"[^"\n]*"){0,200}?\bdestination\s*:|openURL\s*\(|UIApplication\s*\.\s*shared\s*\.\s*open\s*\()\s*URL\s*\(\s*string\s*:\s*"([^"\s\\]+)"\s*\)(?!\s*(?:[!?]\s*)?\.)/, (m) => add("link", m[1], m.index));
+      // .onTapGesture(count: 2, perform: like) names its action, as .onDelete does
+      each(/\.\s*(onTapGesture|onLongPressGesture)\s*\((?:(?:[^(){}"[\]]|\([^(){}"]*\)|\[[^[\]{}"]*\]){0,200}?,)?\s*perform\s*:\s*(?=[A-Za-z_{])/, (m) => handler(m[1], m.index + m[0].length, m.index));
       // #1630: UIKit's addTarget(self, action: #selector(logIn), for: ...) and UIBarButtonItem's action:,
       // by method name: #selector(self.logIn) and #selector(resetPassword(_:)) record logIn and resetPassword
       each(/\baction\s*:\s*#selector\s*\(\s*(?:[A-Za-z_]\w*\s*\.\s*)*([A-Za-z_]\w*)/, (m) => add("handler", `action ${m[1]}`, m.index));
@@ -756,23 +1005,25 @@ function extract(text, file) {
       // v-model does on the web; a text: with no $ binding, or on any other call, is not a field.
       // Names may be Unicode ($café) and keep subscripts ($names[0]); dots stay on one line, so a
       // .padding() modifier on the next line is not part of the name; string literals are not read.
-      if (/\btext\s*:\s*\$/.test(code)) {
+      if (/\b(?:text|value|isOn|selection)\s*:\s*\$/.test(code)) {
         const inString = new Uint8Array(code.length);
         for (const lit of stringLiterals(code, "swift")) {
           const end = lit.closed ? lit.from + lit.contents.length + (lit.from - lit.start) : lit.from + lit.contents.length;
           inString.fill(1, lit.start, end);
         }
         const name = String.raw`[\p{L}\p{Nl}_][\p{L}\p{N}\p{M}_]*(?:\[[^\[\]\n]{0,200}\])*`;
-        const binding = new RegExp(String.raw`\btext\s*:\s*\$(${name}(?:[ \t]*\.[ \t]*${name})*)`, "u");
+        const binding = new RegExp(String.raw`\b(?:text|value|isOn|selection)\s*:\s*\$(${name}(?:[ \t]*\.(?!\s*animation\s*\()[ \t]*${name})*)`, "gu");
         let skipUntil = 0;
-        each(/(?:\b(?:TextField|SecureField|TextEditor)|\.\s*searchable)\s*\(/, (m) => {
+        // Toggle(isOn: $on), Picker(selection: $size) and Slider(value: $volume) bind one too
+        each(/(?:\b(?:TextField|SecureField|TextEditor|Toggle|(?:Date|Color)?Picker|Slider|Stepper)|\.\s*searchable)\s*\(/, (m) => {
           const at = m.index + m[0].length - 1;
           if (inString[m.index] || at < skipUntil) return;
           // an unclosed call skips the window closeParen already scanned, so repeats stay linear
           const end = closeParen(code, at);
           skipUntil = end === -1 ? at + 4000 : end;
-          const b = binding.exec(code.slice(at, skipUntil));
-          if (b && !inString[at + b.index]) add("field", b[1].replace(/[ \t]*\.[ \t]*/g, "."), at + b.index);
+          // a prompt may hold the same words, so take the first one outside a string
+          const b = [...code.slice(at, skipUntil).matchAll(binding)].find((found) => !inString[at + found.index]);
+          if (b) add("field", b[1].replace(/[ \t]*\.[ \t]*/g, "."), at + b.index);
         });
       }
       let ends;
@@ -822,7 +1073,7 @@ function extract(text, file) {
         let value;
         if (text[open] === "{") {
           const end = ends.get(open);
-          value = end === undefined ? null : text.slice(open + 1, end).replace(/^\s*(?:[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?(?:,\s*[A-Za-z_]\w*\s*(?::\s*[\w.?]+\s*)?)*)?->/, "");
+          value = end === undefined ? null : text.slice(open + 1, end).replace(KOTLIN_PARAMS, "");
         } else {
           value = valueAfter(text, open);
         }
@@ -894,6 +1145,15 @@ function extract(text, file) {
     }
     return lo > 0 && at < js.opaque[lo - 1][1];
   };
+  // React Native: Linking.openURL("https://...") and Expo's WebBrowser.openBrowserAsync("https://...")
+  if(js) {
+    each(/(?<![\w$.])(?:Linking\s*\??\.\s*openURL|WebBrowser\s*\??\.\s*openBrowserAsync)\s*\(\s*(["'`])((?:(?!\1)\S)+)\1(?=\s*[,)])/, (m) => {
+      if(!inJsOpaque(m.index)) {
+        add("link", m[2], m.index);
+      }
+    });
+  }
+
   if (js) {
     each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace|navigate)\s*\(\s*\{/, (m) => {
       if (inJsOpaque(m.index)) return;
@@ -907,6 +1167,22 @@ function extract(text, file) {
       add("link", m[1], m.index);
     });
   }
+  // React runs a function from <form action={createPost}> and <button formAction={remove}>;
+  // on other components an action is often an element
+  if(js) {
+    each(/(?<![\w:.-])(action|formAction)\s*=\s*(?=\{\s*[A-Za-z_$(])/, (m) => {
+      const onForm = m[1] !== "action" || /<[Ff]orm\s[^<]*$/.test(code.slice(Math.max(0, m.index - 2000), m.index));
+      if(!onForm || inJsOpaque(m.index)) {
+        return;
+      }
+
+      const name = callee((valueAfter(code, m.index + m[0].length) ?? "").trim().replace(FLAG, ""));
+      if(name && !/^(?:undefined|null)$/.test(name)) {
+        add("handler", `${m[1]} ${name}`, m.index);
+      }
+    });
+  }
+
   if (stack === "web" || stack === "js") {
     // no prototype, so `constructor=x` or `toString=x` is not read as a kind
     const kinds = Object.assign(Object.create(null), { href: "link", action: "link", formaction: "link", id: "id" });
@@ -1039,6 +1315,14 @@ function extract(text, file) {
       if(p) add("route", p[1], m.index);
     }, markup);
   };
+  // TanStack Router: export const Route = createFileRoute("/posts/$postId")({ ... })
+  if(stack === "js") {
+    each(/(?<![\w$.])(?:createFileRoute|createLazyFileRoute)\s*\(\s*(["'`])([^"'`\s]*)\1(?=\s*[,)])/, (m) => {
+      if(!inJsOpaque(m.index)) {
+        add("route", m[2], m.index);
+      }
+    });
+  }
   tagRoutes(/<Route\b(?=[\s/>])/, "path");
   tagRoutes(/<[A-Za-z_$][\w$]*\.Screen(?=[\s/>])/, "name");
   // Nested JSX can put earlier spans after later ones, and link spans can overlap.
@@ -1053,6 +1337,12 @@ function extract(text, file) {
     if (m.index >= linkEnd && !inJsOpaque(m.index)) add("route", m[1], m.index);
   }, markup);
   each(/\bcomposable\(\s*(?:route\s*=\s*)?["']([^"']+)["'](?=\s*[,)])/, (m) => add("route", m[1], m.index));
+  // Navigation 2.8 names a screen by its class: composable<Home> { } and navController.navigate(Home).
+  // A navigation graph in XML names it by id: navController.navigate(R.id.home)
+  if(stack === "kotlin") {
+    each(/\b(?:composable|dialog|bottomSheet|navigation)\s*<\s*([A-Z][\w.]*)\s*>\s*(?=[({])/, (m) => add("route", m[1], m.index));
+    each(/\b\w*[nN]av(?:Host)?Controller\s*\??\.\s*navigate\s*\(\s*(?:route\s*=\s*)?(R\.id\.\w+|[A-Z]\w*(?:\.[A-Z]\w*)*)\s*(?=[(,)])/, (m) => add("link", m[1], m.index));
+  }
   if (stack === "kotlin") each(/\b(?:dialog|bottomSheet)\(\s*(?:route\s*=\s*)?["']([^"']+)["'](?=\s*[,)])/, (m) => add("route", m[1], m.index));
 
   // #1634: Flutter's named route table, MaterialApp(routes: {'/settings': (context) => ...}).
