@@ -12,8 +12,8 @@
  */
 
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const UPSTREAM = "mariadb-corporation/ai-plugins"
 const REF = process.env.UPSTREAM_REF ?? "main"
@@ -25,16 +25,68 @@ const CHECK = process.argv.includes("--check")
 const headers = { accept: "application/vnd.github+json", "user-agent": "rozsazoltan-skills-sync" }
 if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`
 
+const MAX_ATTEMPTS = 4
+const BASE_RETRY_DELAY_MS = 1000
+const MAX_RETRY_DELAY_MS = 10_000
+
+export function isTransientStatus(status) {
+  return status === 408 || status === 425 || status === 429 || status >= 500
+}
+
+function parseRetryAfter(value) {
+  if (!value) return null
+  const seconds = Number(value)
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000
+  const timestamp = Date.parse(value)
+  return Number.isNaN(timestamp) ? null : Math.max(0, timestamp - Date.now())
+}
+
+function retryDelayMs(attempt, response, random) {
+  const retryAfter = parseRetryAfter(response?.headers?.get("retry-after"))
+  if (retryAfter !== null) return Math.min(retryAfter, MAX_RETRY_DELAY_MS)
+  const ceiling = Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * 2 ** (attempt - 1))
+  return Math.round(ceiling * (0.5 + random() * 0.5))
+}
+
+export async function fetchWithRetry(url, read, {
+  fetchImpl = fetch,
+  sleep = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms)),
+  random = Math.random,
+  warn = console.warn,
+  attempts = MAX_ATTEMPTS,
+} = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    let response
+    let error
+    try {
+      response = await fetchImpl(url, { headers })
+    } catch (caught) {
+      error = caught
+    }
+    if (response?.ok) {
+      try {
+        return await read(response)
+      } catch (caught) {
+        error = caught
+      }
+    } else if (response) {
+      error = new Error(`${response.status} ${response.statusText}: ${url}`)
+      if (!isTransientStatus(response.status)) throw error
+      await response.body?.cancel().catch(() => {})
+    }
+    if (attempt >= attempts) throw error
+    const delay = retryDelayMs(attempt, response?.ok ? null : response, random)
+    warn(`Retrying ${url} in ${delay}ms (attempt ${attempt + 1}/${attempts}): ${error.message}`)
+    await sleep(delay)
+  }
+}
+
 async function fetchJson(url) {
-  const response = await fetch(url, { headers })
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}: ${url}`)
-  return response.json()
+  return fetchWithRetry(url, (response) => response.json())
 }
 
 async function fetchBuffer(url) {
-  const response = await fetch(url, { headers })
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}: ${url}`)
-  return Buffer.from(await response.arrayBuffer())
+  return fetchWithRetry(url, async (response) => Buffer.from(await response.arrayBuffer()))
 }
 
 function parseFrontmatter(text) {
@@ -179,4 +231,6 @@ function entryUrl(path) {
   return path.split("/").map(encodeURIComponent).join("/")
 }
 
-await main()
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await main()
+}
