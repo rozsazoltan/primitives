@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Test sync retry behavior
+        run: node --test scripts/sync-mariadb-skills.test.mjs
       - name: Regenerate MariaDB skills
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
