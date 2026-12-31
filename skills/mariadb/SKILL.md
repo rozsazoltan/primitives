@@ -6,7 +6,7 @@ description: MariaDB agent skills for SQL statements, functions, client tools, c
 # MariaDB
 
 Upstream: https://github.com/mariadb-corporation/ai-plugins/tree/main/opencode/dev-plugin/skills
-Synced from: `825a7aefe64e8f64a586aa13b74bbd0898f5d11c`
+Synced from: `8cbd199fdd6d0f8aeac24a02b4548f99ce5be256`
 
 Read only the skill that matches the task. Do not load every reference.
 
