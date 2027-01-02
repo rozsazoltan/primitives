@@ -1,6 +1,6 @@
 ---
 name: mariadb-rest-service-update-endpoints
-description: "Update MariaDB REST Service endpoints — alter a REST service, schema, data mapping view, procedure or function; rename request paths; enable/disable; publish/unpublish a service; add/remove auth apps; merge JSON options; and drop endpoints. Use when asked to change, rename, publish, re-configure or remove existing REST SERVICE / SCHEMA / VIEW / PROCEDURE / FUNCTION endpoints on MariaDB."
+description: "Update MariaDB REST Service endpoints — alter a REST service, schema, JSON-Relational Duality View, procedure or function; rename request paths; enable/disable; publish/unpublish a service; add/remove auth apps; merge JSON options; and drop endpoints. Use when asked to change, rename, publish, re-configure or remove existing REST SERVICE / SCHEMA / VIEW / PROCEDURE / FUNCTION endpoints on MariaDB."
 ---
 
 # Updating MariaDB REST Service Endpoints
@@ -126,15 +126,20 @@ ALTER REST SCHEMA /sakila ON SERVICE /myService
 ALTER REST SCHEMA /sakila ON SERVICE /myService PRIVATE;
 ```
 
+The page size and JSON options of a REST schema apply to every object in it that
+does not set its own, so change them here rather than on each object. The cache
+time is different: a view usually has its own, so change it with
+`ALTER REST VIEW ... CACHE <seconds>`.
+
 ## ALTER REST VIEW
 
-`ALTER REST DATA MAPPING VIEW` changes the field mapping (GraphQL block), CRUD
-annotations, request path or object options. Field and CRUD changes go after
-`CLASS <name>` — take the class name from `SHOW CREATE REST VIEW` (e.g.
-`MyServiceSakilaCity`). A GraphQL block replaces the whole field mapping; `CLASS`
-with only CRUD annotations keeps the fields and replaces the CRUD flags. The
-underlying table/view cannot be changed by `ALTER` — use `CREATE OR REPLACE REST
-VIEW` for that.
+`ALTER REST JSON RELATIONAL DUALITY VIEW` changes the field mapping (GraphQL
+block), CRUD annotations, request path or object options. Field and CRUD changes
+go after `CLASS <name>` — take the class name from `SHOW CREATE REST VIEW` (e.g.
+`MyServiceSakilaCity`). A GraphQL block replaces the whole field mapping;
+`CLASS` with only CRUD annotations keeps the fields and replaces the CRUD flags.
+The underlying table/view cannot be changed by `ALTER` — use `CREATE OR REPLACE
+REST VIEW` for that.
 
 ```sql
 -- Replace the field mapping
@@ -152,6 +157,10 @@ ALTER REST VIEW /city ON SERVICE /myService SCHEMA /sakila
 -- Object options need no CLASS
 ALTER REST VIEW /city ON SERVICE /myService SCHEMA /sakila
     AUTHENTICATION NOT REQUIRED;
+
+-- Back to the page size of the REST schema
+ALTER REST VIEW /city ON SERVICE /myService SCHEMA /sakila
+    ITEMS PER PAGE DEFAULT;
 ```
 
 Field/CRUD annotations (`@SORTABLE`, `@KEY`, `@UNNEST`, `@INSERT`, `@NOUPDATE`,
@@ -178,7 +187,7 @@ PARAMETERS MyServiceSakilaFilmInStockParams {
 
 ALTER REST FUNCTION /maxRate
 ON SERVICE /myService SCHEMA /sakila
-    ITEMS PER PAGE 25;
+    COMMENT "The highest rental rate";
 ```
 
 ## ALTER REST AUTH APP / USER
